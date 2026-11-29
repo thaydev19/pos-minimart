@@ -3,7 +3,8 @@
 // 100% Real Supabase Auth & Multi-role Access Control
 // ============================================================================
 
-export type UserRole = "super_admin" | "owner" | "store_manager" | "cashier";
+export type SystemRole = "super_admin" | "owner" | "store_manager" | "cashier";
+export type UserRole = SystemRole | (string & {});
 
 export interface AuthUser {
   id: string;

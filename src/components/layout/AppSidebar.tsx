@@ -109,21 +109,25 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, canAccessMenu } = useAuth();
   const [internalCollapsed, setInternalCollapsed] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  const visibleNavItems = BACKOFFICE_NAV_ITEMS.filter((item) =>
+    canAccessMenu(item.href)
+  );
 
   // Clear optimistic highlight once navigation completes
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
 
-  // Pre-warm route chunks once during idle time so tab switching feels instant on low-power CPUs
+  // Pre-warm permitted route chunks once during idle time
   useEffect(() => {
     const timer = setTimeout(() => {
-      BACKOFFICE_NAV_ITEMS.forEach((item) => {
+      visibleNavItems.forEach((item) => {
         router.prefetch(item.href);
       });
     }, 800);
@@ -156,10 +160,10 @@ export function AppSidebar({
     }
   };
 
-  // Helper for Nav Items with Strict Single Active Highlight
+  // Helper for Nav Items with Strict Single Active Highlight & Dynamic Role Filtering
   const renderNavList = (collapsedState: boolean) => (
     <nav className="flex-1 space-y-1 px-2 py-2.5 overflow-y-auto no-scrollbar">
-      {BACKOFFICE_NAV_ITEMS.map((item) => {
+      {visibleNavItems.map((item) => {
         const Icon = item.icon;
         const currentMatched =
           pathname === item.href ||

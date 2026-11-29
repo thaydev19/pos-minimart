@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS public.users (
     username VARCHAR(100) NOT NULL UNIQUE,
     full_name_lo VARCHAR(255) NOT NULL,
     role user_role_enum NOT NULL DEFAULT 'cashier',
+    password_hash VARCHAR(255), -- SHA-256 hashed account login password
     pin_hash VARCHAR(255), -- SHA-256 hashed 6-digit PIN for manager overrides
     failed_pin_attempts INT DEFAULT 0,
     pin_locked_until TIMESTAMPTZ,

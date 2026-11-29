@@ -2,7 +2,7 @@
 // Staff & User Management Types - Enterprise Lao POS
 // ============================================================================
 
-export type StaffRole = "owner" | "store_manager" | "cashier";
+export type StaffRole = "owner" | "store_manager" | "cashier" | (string & {});
 
 export interface StaffUser {
   id: string;
@@ -13,6 +13,9 @@ export interface StaffUser {
   role: StaffRole;
   pin?: string;
   pin_hash?: string;
+  password?: string;
+  password_hash?: string;
+  has_password?: boolean;
   is_active: boolean;
   created_at?: string;
   last_login_at?: string;
@@ -23,6 +26,7 @@ export interface CreateStaffInput {
   full_name_lo: string;
   email?: string;
   role: StaffRole;
+  password: string;
   pin: string;
   is_active?: boolean;
 }
@@ -32,6 +36,7 @@ export interface UpdateStaffInput {
   username?: string;
   email?: string;
   role?: StaffRole;
+  password?: string;
   pin?: string;
   is_active?: boolean;
 }

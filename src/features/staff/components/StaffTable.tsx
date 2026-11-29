@@ -19,6 +19,7 @@ import {
   EyeOff,
 } from "lucide-react";
 import { StaffUser, STAFF_ROLES_CONFIG } from "../types/staff.types";
+import { useRolePermissionsStore } from "@/features/auth/stores/rolePermissions.store";
 
 interface StaffTableProps {
   staffList: StaffUser[];
@@ -40,6 +41,8 @@ export function StaffTable({
   onAddNew,
 }: StaffTableProps) {
   const [visiblePins, setVisiblePins] = useState<Record<string, boolean>>({});
+
+  const roles = useRolePermissionsStore((s) => s.roles);
 
   const togglePinVisibility = (staffId: string) => {
     setVisiblePins((prev) => ({
@@ -99,7 +102,13 @@ export function StaffTable({
 
           <tbody className="divide-y divide-zinc-100">
             {staffList.map((staff) => {
-              const roleConfig = STAFF_ROLES_CONFIG[staff.role];
+              const roleBadge = roles.find((r) => r.id === staff.role);
+              const roleConfig = roleBadge
+                ? { label_lo: roleBadge.name_lo, badgeClass: roleBadge.badgeClass }
+                : STAFF_ROLES_CONFIG[staff.role as keyof typeof STAFF_ROLES_CONFIG] || {
+                    label_lo: staff.role,
+                    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+                  };
               const initials =
                 staff.full_name_lo
                   .split(" ")

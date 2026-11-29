@@ -8,6 +8,12 @@ import { useEffect } from "react";
 import { useAuthStore } from "../stores/auth.store";
 import { canAccessBackoffice } from "../utils/auth.util";
 import { authApi } from "../api/auth.api";
+import {
+  canRoleAccessRoute,
+  getDefaultRouteForRole,
+  resolveEffectiveRoleId,
+  useRolePermissionsStore,
+} from "../stores/rolePermissions.store";
 
 let authSubscriptionRegistered = false;
 
@@ -20,6 +26,10 @@ export function useAuth() {
   const loginWithPin = useAuthStore((s) => s.loginWithPin);
   const logout = useAuthStore((s) => s.logout);
   const requireManagerPin = useAuthStore((s) => s.requireManagerPin);
+
+  // Subscribe reactively to dynamic role permissions so UI updates immediately when edited
+  const roles = useRolePermissionsStore((s) => s.roles);
+  const userRoleOverrides = useRolePermissionsStore((s) => s.userRoleOverrides);
 
   useEffect(() => {
     if (!isInitialized) {
@@ -46,20 +56,37 @@ export function useAuth() {
     };
   }, []);
 
-  const role = user?.role;
-  const isOwner = role === "owner" || role === "super_admin";
-  const isManager = role === "owner" || role === "store_manager" || role === "super_admin";
-  const isCashier = role === "cashier";
+  const rawRole = user?.role;
+  const effectiveRole = user ? resolveEffectiveRoleId(user.id, rawRole) : undefined;
+  const roleDef = effectiveRole
+    ? roles.find((r) => r.id === effectiveRole)
+    : undefined;
+  const baseRole = roleDef?.baseRole || effectiveRole;
+
+  const isOwner = baseRole === "owner" || rawRole === "owner" || rawRole === "super_admin";
+  const isManager = isOwner || baseRole === "store_manager" || rawRole === "store_manager";
+  const isCashier = !isManager && Boolean(user);
+
+  const allowedMenus = roleDef?.allowedMenus || (effectiveRole ? [] : []);
+  const canAccessMenu = (pathname: string) =>
+    Boolean(effectiveRole && canRoleAccessRoute(effectiveRole, pathname));
+
+  // Keep userRoleOverrides referenced so reactive updates always re-evaluate effectiveRole
+  void userRoleOverrides;
 
   return {
     user,
-    role,
+    role: effectiveRole,
+    rawRole,
     isLoading: isLoading || !isInitialized,
     isAuthenticated: Boolean(user),
     isOwner,
     isManager,
     isCashier,
-    canAccessBackoffice: canAccessBackoffice(role),
+    allowedMenus,
+    defaultRoute: getDefaultRouteForRole(effectiveRole),
+    canAccessMenu,
+    canAccessBackoffice: canAccessBackoffice(effectiveRole),
     login,
     loginWithPin,
     logout,

@@ -11,14 +11,14 @@ import { useAuth } from "../hooks/useAuth";
 
 export function LoginPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, defaultRoute } = useAuth();
 
-  // If already logged in, redirect directly to POS Terminal
+  // If already logged in, redirect directly to role's allowed home route
   useEffect(() => {
     if (!isLoading && isAuthenticated && user) {
-      router.replace("/pos");
+      router.replace(defaultRoute);
     }
-  }, [isLoading, isAuthenticated, user, router]);
+  }, [isLoading, isAuthenticated, user, defaultRoute, router]);
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-slate-100 via-[#F8F9FA] to-emerald-50/40 p-4 select-none">

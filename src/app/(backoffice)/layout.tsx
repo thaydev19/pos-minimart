@@ -11,7 +11,7 @@ import { Menu, ScanBarcode } from "lucide-react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { NetworkSyncBadge } from "@/components/NetworkSyncBadge";
 import { HeaderRefreshButton } from "@/components/HeaderRefreshButton";
-import { AuthGuard, UserProfileMenu } from "@/features/auth";
+import { AuthGuard, UserProfileMenu, useAuth } from "@/features/auth";
 import { ImageCleanupService } from "@/features/products/services/image-cleanup.service";
 
 export default function BackofficeLayout({
@@ -19,6 +19,7 @@ export default function BackofficeLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const { canAccessMenu } = useAuth();
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -68,14 +69,16 @@ export default function BackofficeLayout({
 
             {/* Right: Quick POS Jump + Refresh Button + Real User Menu */}
             <div className="flex items-center gap-2.5 shrink-0">
-              {/* Quick POS Launch Button */}
-              <Link
-                href="/pos"
-                className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all"
-              >
-                <ScanBarcode className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">ຂາຍໜ້າຮ້ານ (POS)</span>
-              </Link>
+              {/* Quick POS Launch Button (only when role has /pos permission) */}
+              {canAccessMenu("/pos") && (
+                <Link
+                  href="/pos"
+                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all"
+                >
+                  <ScanBarcode className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">ຂາຍໜ້າຮ້ານ (POS)</span>
+                </Link>
+              )}
 
               {/* Refresh & Clear Cache Button (Icon only) */}
               <HeaderRefreshButton />

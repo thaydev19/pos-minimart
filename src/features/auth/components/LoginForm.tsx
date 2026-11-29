@@ -17,9 +17,6 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  Crown,
-  UserCheck,
-  ShoppingCart,
   KeyRound,
   Delete,
   Users,
@@ -27,6 +24,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import {
+  getDefaultRouteForRole,
+  resolveEffectiveRoleId,
+} from "../stores/rolePermissions.store";
 import { useStaffList } from "@/features/staff/hooks/useStaff";
 import { StaffUser, STAFF_ROLES_CONFIG } from "@/features/staff/types/staff.types";
 import { triggerHapticFeedback } from "@/utils/haptics";
@@ -71,10 +72,13 @@ export function LoginForm() {
     setIsLoading(true);
 
     try {
-      await login({ email: cleanEmail, password: cleanPassword });
-      router.push("/pos");
+      const authUser = await login({ email: cleanEmail, password: cleanPassword });
+      const target = getDefaultRouteForRole(
+        resolveEffectiveRoleId(authUser.id, authUser.role)
+      );
+      router.push(target);
     } catch (err: any) {
-      setErrorMessage(err.message || "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ ກະລຸນາກວດສອບອີກຄັ້ງ");
+      setErrorMessage(err.message || "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ ກະລຸນາກວດສອບອີເມວ ແລະ ລະຫັດຜ່ານ");
     } finally {
       setIsLoading(false);
     }
@@ -83,12 +87,6 @@ export function LoginForm() {
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await executeEmailLogin(email, password);
-  };
-
-  const handleQuickLogin = async (targetEmail: string, targetPassword: string) => {
-    setEmail(targetEmail);
-    setPassword(targetPassword);
-    await executeEmailLogin(targetEmail, targetPassword);
   };
 
   // --------------------------------------------------------------------------
@@ -100,9 +98,12 @@ export function LoginForm() {
       setIsLoading(true);
 
       try {
-        await loginWithPin(staff.id, pinCode);
+        const authUser = await loginWithPin(staff.id, pinCode);
         triggerHapticFeedback(50);
-        router.push("/pos");
+        const target = getDefaultRouteForRole(
+          resolveEffectiveRoleId(authUser.id, authUser.role)
+        );
+        router.push(target);
       } catch (err: any) {
         triggerHapticFeedback(100);
         setErrorMessage(err.message || "ລະຫັດ PIN ບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບອີກຄັ້ງ");
@@ -229,17 +230,17 @@ export function LoginForm() {
           {/* Email input */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 block">
-              ອີເມວເຂົ້າໃຊ້ລະບົບ (Email)
+              ອີເມວ ຫຼື ຊື່ຜູ້ໃຊ້ (Email / Username)
             </label>
             <div className="relative flex items-center">
               <Mail className="absolute left-3.5 h-4 w-4 text-slate-400" />
               <input
-                type="email"
+                type="text"
                 required
                 autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="example@gmail.com"
+                placeholder="username@quickone.com"
                 className="h-10.5 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-xs font-semibold text-slate-900 outline-none transition-all focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10 placeholder:text-slate-300"
               />
             </div>
@@ -288,54 +289,6 @@ export function LoginForm() {
             )}
             <span>{isLoading ? "ກຳລັງກວດສອບຂໍ້ມູນ..." : "ເຂົ້າສູ່ລະບົບ (Sign In)"}</span>
           </button>
-
-          {/* Quick Test Accounts Toolbar */}
-          <div className="pt-2">
-            <div className="text-[11px] font-bold text-slate-500 mb-1.5 flex items-center justify-between">
-              <span>ບັນຊີເລີ່ມຕົ້ນ (Default Accounts):</span>
-              <span className="text-[10px] text-slate-400 font-mono">password123</span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin("admin@laochaleun.la", "password123")}
-                className="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-slate-700 transition-all text-center cursor-pointer active:scale-95 group disabled:opacity-50"
-              >
-                <div className="flex items-center gap-1 mb-0.5">
-                  <Crown className="h-3.5 w-3.5 text-amber-500 group-hover:scale-110 transition-transform" />
-                  <span className="text-[10.5px] font-bold text-slate-800">ເຈົ້າຂອງຮ້ານ</span>
-                </div>
-                <span className="text-[9px] text-slate-400 font-medium">Owner (Admin)</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin("manager@laochaleun.la", "password123")}
-                className="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-slate-700 transition-all text-center cursor-pointer active:scale-95 group disabled:opacity-50"
-              >
-                <div className="flex items-center gap-1 mb-0.5">
-                  <UserCheck className="h-3.5 w-3.5 text-indigo-500 group-hover:scale-110 transition-transform" />
-                  <span className="text-[10.5px] font-bold text-slate-800">ຜູ້ຈັດການ</span>
-                </div>
-                <span className="text-[9px] text-slate-400 font-medium">PIN: 123456</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin("cashier@laochaleun.la", "password123")}
-                className="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-slate-700 transition-all text-center cursor-pointer active:scale-95 group disabled:opacity-50"
-              >
-                <div className="flex items-center gap-1 mb-0.5">
-                  <ShoppingCart className="h-3.5 w-3.5 text-emerald-600 group-hover:scale-110 transition-transform" />
-                  <span className="text-[10.5px] font-bold text-slate-800">ເກັບເງິນ</span>
-                </div>
-                <span className="text-[9px] text-slate-400 font-medium">Cashier</span>
-              </button>
-            </div>
-          </div>
         </form>
       )}
 

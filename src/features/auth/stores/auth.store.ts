@@ -44,19 +44,20 @@ export const useAuthStore = create<AuthState>()(
           set({ isInitialized: true, isLoading: false });
         }
 
-        // Verify with live Supabase session in background when online
+        // Verify with live public.users / Supabase session in background when online
         if (typeof window !== "undefined" && navigator.onLine) {
           try {
-            const liveUser = await authApi.getCurrentSessionUser();
-            if (liveUser) {
-              set({ user: liveUser, isInitialized: true, isLoading: false });
-              return liveUser;
-            } else if (!currentUser) {
+            const syncRes = await authApi.syncCurrentSessionUser(currentUser?.id);
+            if (syncRes.status === "ok") {
+              set({ user: syncRes.user, isInitialized: true, isLoading: false });
+              return syncRes.user;
+            }
+            if (syncRes.status === "invalid") {
               set({ user: null, isInitialized: true, isLoading: false });
               return null;
             }
           } catch {
-            // Keep persisted user for offline mode
+            // Keep persisted user when network lookup fails
           }
         }
 

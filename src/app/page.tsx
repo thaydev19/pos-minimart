@@ -7,6 +7,7 @@
 // ============================================================================
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth";
 import { PosTerminalPage } from "@/features/pos";
 import { LoginPage } from "@/features/auth";
@@ -14,8 +15,17 @@ import { BrandSplashScreen } from "@/components/BrandSplashScreen";
 import { AnimatePresence } from "framer-motion";
 
 export default function HomePage() {
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const router = useRouter();
+  const { isAuthenticated, isLoading, user, canAccessMenu, defaultRoute } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
+
+  const canAccessPos = canAccessMenu("/pos");
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated && user && !canAccessPos) {
+      router.replace(defaultRoute);
+    }
+  }, [isLoading, isAuthenticated, user, canAccessPos, defaultRoute, router]);
 
   useEffect(() => {
     if (!isLoading) {
@@ -29,8 +39,8 @@ export default function HomePage() {
 
   return (
     <main className="h-full w-full overflow-hidden relative bg-[#F8FAFC]">
-      {/* Underlying Page: POS Terminal when authenticated, LoginPage when not */}
-      {isAuthenticated && user ? (
+      {/* Underlying Page: POS Terminal when authenticated & permitted, LoginPage when not */}
+      {isAuthenticated && user && canAccessPos ? (
         <div className="h-full w-full overflow-hidden">
           <PosTerminalPage />
         </div>

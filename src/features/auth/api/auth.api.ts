@@ -40,6 +40,101 @@ export type SessionSyncResult =
   | { status: "invalid"; user: null }
   | { status: "offline"; user: null };
 
+async function verifyPinAgainstUsers(
+  trimmedPin: string,
+  allowedDbRoles: Array<"owner" | "store_manager" | "cashier">,
+  storeId?: string,
+  actionType: string = "MANAGER_OVERRIDE",
+  entityId?: string
+): Promise<PinVerifyResult> {
+  const pinSha256 = await hashPin(trimmedPin);
+  let matchedUsers: any[] = [];
+  let queryFailed = false;
+
+  try {
+    let query = supabase
+      .from("users")
+      .select("id, full_name_lo, role, pin_hash, store_id")
+      .in("role", allowedDbRoles)
+      .eq("is_active", true);
+
+    if (storeId) {
+      query = query.eq("store_id", storeId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      queryFailed = true;
+      console.error("[AuthApi] PIN verification query failed:", error);
+    } else if (data) {
+      matchedUsers = data;
+    }
+  } catch (err: any) {
+    queryFailed = true;
+    console.error("[AuthApi] PIN verification exception:", err);
+  }
+
+  // Offline fallback ONLY when network/DB failed
+  if (queryFailed && typeof window !== "undefined") {
+    try {
+      const cached = localStorage.getItem("pos_staff_list_v2");
+      if (cached) {
+        const parsed = JSON.parse(cached) as any[];
+        matchedUsers = parsed.filter(
+          (u) =>
+            u.is_active !== false &&
+            (allowedDbRoles.includes(u.role) || allowedDbRoles.includes("cashier"))
+        );
+      }
+    } catch {}
+  }
+
+  for (const m of matchedUsers) {
+    const storedPin = m.pin_hash || m.pin;
+    if (!storedPin) continue;
+
+    if (storedPin === trimmedPin || storedPin === pinSha256) {
+      try {
+        await supabase.from("audit_logs").insert({
+          store_id: m.store_id || storeId || DEFAULT_STORE.id,
+          user_id: m.id,
+          role: m.role,
+          action_type: actionType,
+          entity_type: "PIN_VERIFY",
+          entity_id: entityId || m.id,
+          before_data: { pin_verified: false },
+          after_data: {
+            pin_verified: true,
+            approved_by: m.full_name_lo,
+            timestamp: new Date().toISOString(),
+          },
+          reason: `${actionType} PIN authorization`,
+        });
+      } catch (auditErr) {
+        console.warn("[AuthApi] Audit log insert warning:", auditErr);
+      }
+
+      return {
+        valid: true,
+        managerId: m.id,
+        managerName: m.full_name_lo,
+        role: m.role as UserRole,
+      };
+    }
+  }
+
+  if (queryFailed && matchedUsers.length === 0) {
+    return { valid: false, error: "ລະບົບກວດສອບ PIN ຜິດພາດ" };
+  }
+
+  return {
+    valid: false,
+    error: allowedDbRoles.includes("cashier")
+      ? "ລະຫັດ PIN ບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບອີກຄັ້ງ"
+      : "ລະຫັດ PIN ຜູ້ຈັດການບໍ່ຖືກຕ້ອງ",
+  };
+}
+
 export const authApi = {
   /**
    * Logs in a user strictly against Supabase public.users (email or username + password)
@@ -344,7 +439,32 @@ export const authApi = {
   },
 
   /**
-   * Validates manager or owner PIN securely using PostgreSQL SECURITY DEFINER RPC (verify_manager_pin).
+   * Validates any active staff member PIN (Owner, Manager, Cashier, or Custom Role)
+   * for actions allowed across all roles (such as Void / Cancel Bill).
+   */
+  async verifyAnyRolePin(
+    pin: string,
+    storeId?: string,
+    actionType: string = "VOID_ORDER",
+    entityId?: string
+  ): Promise<PinVerifyResult> {
+    const trimmedPin = pin.trim();
+    if (!trimmedPin) {
+      return { valid: false, error: "ກະລຸນາປ້ອນລະຫັດ PIN" };
+    }
+
+    return verifyPinAgainstUsers(
+      trimmedPin,
+      ["owner", "store_manager", "cashier"],
+      storeId,
+      actionType,
+      entityId
+    );
+  },
+
+  /**
+   * Validates manager or owner PIN securely using PostgreSQL SECURITY DEFINER RPC (verify_manager_pin)
+   * with fallback direct DB check using valid user_role_enum values only.
    */
   async verifyManagerPin(
     pin: string,
@@ -375,76 +495,23 @@ export const authApi = {
               managerName: rpcData.approver_name,
               role: rpcData.approver_role as UserRole,
             };
-          } else {
-            return {
-              valid: false,
-              error: rpcData.error || "ລະຫັດ PIN ຜູ້ຈັດການບໍ່ຖືກຕ້ອງ",
-            };
           }
+          return {
+            valid: false,
+            error: rpcData.error || "ລະຫັດ PIN ຜູ້ຈັດການບໍ່ຖືກຕ້ອງ",
+          };
         }
       } catch (rpcEx) {
         console.warn("[AuthApi] Remote verify_manager_pin RPC warning, checking fallback:", rpcEx);
       }
     }
 
-    try {
-      const pinSha256 = await hashPin(trimmedPin);
-
-      let query = supabase
-        .from("users")
-        .select("id, full_name_lo, role, pin_hash, store_id")
-        .in("role", ["owner", "store_manager", "super_admin"])
-        .eq("is_active", true);
-
-      if (storeId) {
-        query = query.eq("store_id", storeId);
-      }
-
-      const { data: managers, error } = await query;
-
-      if (error) {
-        console.error("[AuthApi] PIN verification query failed:", error);
-        return { valid: false, error: "ລະບົບກວດສອບ PIN ຜິດພາດ" };
-      }
-
-      if (managers && managers.length > 0) {
-        for (const m of managers) {
-          if (!m.pin_hash) continue;
-
-          if (m.pin_hash === trimmedPin || m.pin_hash === pinSha256) {
-            try {
-              await supabase.from("audit_logs").insert({
-                store_id: m.store_id || storeId || DEFAULT_STORE.id,
-                user_id: m.id,
-                role: m.role,
-                action_type: actionType,
-                entity_type: "MANAGER_PIN_VERIFY",
-                entity_id: entityId || m.id,
-                before_data: { pin_verified: false },
-                after_data: {
-                  pin_verified: true,
-                  approved_by: m.full_name_lo,
-                  timestamp: new Date().toISOString(),
-                },
-                reason: "Manager PIN override authorization",
-              });
-            } catch (auditErr) {
-              console.warn("[AuthApi] Audit log insert warning:", auditErr);
-            }
-
-            return {
-              valid: true,
-              managerId: m.id,
-              managerName: m.full_name_lo,
-              role: m.role as UserRole,
-            };
-          }
-        }
-      }
-    } catch (err: any) {
-      console.error("[AuthApi] Manager PIN verification exception:", err);
-    }
-
-    return { valid: false, error: "ລະຫັດ PIN ຜູ້ຈັດການບໍ່ຖືກຕ້ອງ" };
+    return verifyPinAgainstUsers(
+      trimmedPin,
+      ["owner", "store_manager"],
+      storeId,
+      actionType,
+      entityId
+    );
   },
 };

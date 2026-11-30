@@ -59,6 +59,9 @@ export function translateAuthError(errorMsg?: string | null): string {
  * Native Web Crypto SHA-256 for secure PIN verification
  */
 export async function hashPin(pin: string): Promise<string> {
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    return pin;
+  }
   const msgUint8 = new TextEncoder().encode(pin);
   const hashBuffer = await crypto.subtle.digest("SHA-256", msgUint8);
   const hashArray = Array.from(new Uint8Array(hashBuffer));

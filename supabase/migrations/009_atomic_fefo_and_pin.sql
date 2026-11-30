@@ -244,7 +244,7 @@ BEGIN
         SELECT id, full_name_lo, role, pin_hash
         FROM public.users
         WHERE (store_id = p_store_id OR p_store_id IS NULL)
-          AND role IN ('owner', 'store_manager', 'super_admin')
+          AND role IN ('owner', 'store_manager')
           AND is_active = TRUE
     LOOP
         -- Check both direct text and SHA-256 match

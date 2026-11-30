@@ -10,7 +10,7 @@ import {
   LocalAuditLog,
 } from "@/apis/offline-db";
 import { DEFAULT_STORE, DEFAULT_CASHIER } from "@/features/pos/constants/pos.constants";
-import { useAuthStore, authApi } from "@/features/auth";
+import { useAuthStore, authApi, getRoleDefinition } from "@/features/auth";
 import {
   OrderRecord,
   OrderItemRecord,
@@ -315,10 +315,15 @@ export const ordersApi = {
    * 4. Updates Dexie and notifies POS terminal.
    */
   async voidOrder(input: VoidOrderInput): Promise<void> {
-    // 1. PIN Check via Real Auth Security
-    const pinRes = await authApi.verifyManagerPin(input.manager_pin, undefined, "VOID_ORDER", input.order_id);
+    // 1. PIN Check (allows any active staff role: Owner, Manager, Cashier, or Custom Role)
+    const pinRes = await authApi.verifyAnyRolePin(
+      input.manager_pin,
+      undefined,
+      "VOID_ORDER",
+      input.order_id
+    );
     if (!pinRes.valid) {
-      throw new Error(pinRes.error || "ລະຫັດ PIN ຜູ້ຈັດການບໍ່ຖືກຕ້ອງ! ບໍ່ສາມາດຍົກເລີກບິນໄດ້.");
+      throw new Error(pinRes.error || "ລະຫັດ PIN ບໍ່ຖືກຕ້ອງ! ບໍ່ສາມາດຍົກເລີກບິນໄດ້.");
     }
 
     const timestamp = new Date().toISOString();
@@ -383,13 +388,19 @@ export const ordersApi = {
       }
     }
 
-    // 5. Audit Log
+    // 5. Audit Log (always use valid user_role_enum value for PostgreSQL)
     const currentUser = useAuthStore.getState().user;
+    const rawAuditRole =
+      getRoleDefinition(currentUser?.role || "")?.baseRole || currentUser?.role;
+    const dbAuditRole =
+      rawAuditRole === "owner" || rawAuditRole === "store_manager" || rawAuditRole === "cashier"
+        ? rawAuditRole
+        : "cashier";
     const auditRecord: LocalAuditLog = {
       id: crypto.randomUUID(),
       store_id: currentUser?.store_id || DEFAULT_STORE.id,
       user_id: currentUser?.id || DEFAULT_CASHIER.id,
-      role: currentUser?.role || "store_manager",
+      role: dbAuditRole,
       action_type: "VOID_ORDER",
       entity_type: "order",
       entity_id: input.order_id,

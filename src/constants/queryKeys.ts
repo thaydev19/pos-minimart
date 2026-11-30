@@ -56,7 +56,7 @@ export async function invalidateCategories(queryClient: QueryClient): Promise<vo
  */
 export async function invalidateOrders(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.orders });
-  useOrderStore.getState().loadOrders().catch(() => {});
+  useOrderStore.getState().loadOrders(true).catch(() => {});
 }
 
 /**
@@ -100,7 +100,7 @@ export async function clearCacheAndRefetchAll(queryClient: QueryClient): Promise
   // 3. Synchronize background Zustand stores
   await Promise.all([
     useInventoryStore.getState().loadInventory().catch(() => {}),
-    useOrderStore.getState().loadOrders().catch(() => {}),
+    useOrderStore.getState().loadOrders(true).catch(() => {}),
     usePosStore.getState().loadCatalog().catch(() => {}),
   ]);
 }

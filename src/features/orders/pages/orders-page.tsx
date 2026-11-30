@@ -13,6 +13,7 @@ import {
   Printer,
   Clock,
   X,
+  Ban,
 } from "lucide-react";
 import { useOrders } from "../hooks/useOrders";
 import { useOrderStore } from "../stores/order.store";
@@ -290,23 +291,43 @@ export function OrdersPage() {
                 </div>
 
                 {/* Modal Footer (py-2.5 px-4, h-9 buttons) */}
-                <div className="flex items-center justify-end gap-2 py-2.5 px-4 border-t border-slate-100 shrink-0 bg-white no-print">
-                  <button
-                    type="button"
-                    onClick={() => setReprintOrder(null)}
-                    className="h-9 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    ປິດ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePrintReceipt}
-                    disabled={isPrintingReceipt}
-                    className="h-9 px-4 flex items-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95 disabled:opacity-60 transition-all cursor-pointer"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    <span>{isPrintingReceipt ? "ກຳລັງພິມ..." : "ກົດພິມດຽວນີ້"}</span>
-                  </button>
+                <div className="flex items-center justify-between gap-2 py-2.5 px-4 border-t border-slate-100 shrink-0 bg-white no-print">
+                  <div>
+                    {orderForReprint.status === "completed" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetOrder = orderForReprint;
+                          triggerHapticFeedback(30);
+                          setReprintOrder(null);
+                          openVoidDialog(targetOrder);
+                        }}
+                        className="h-9 px-3 flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100 active:scale-95 transition-all cursor-pointer"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        <span>ຍົກເລີກບິນ</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReprintOrder(null)}
+                      className="h-9 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      ປິດ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePrintReceipt}
+                      disabled={isPrintingReceipt}
+                      className="h-9 px-4 flex items-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95 disabled:opacity-60 transition-all cursor-pointer"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>{isPrintingReceipt ? "ກຳລັງພິມ..." : "ກົດພິມດຽວນີ້"}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

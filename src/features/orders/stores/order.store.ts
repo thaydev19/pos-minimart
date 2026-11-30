@@ -18,6 +18,7 @@ interface OrderState {
 
   // Actions
   loadOrders: (forceRefresh?: boolean) => Promise<void>;
+  markOrderCancelled: (orderId: string, reason?: string) => void;
   setDateRange: (range: "today" | "week" | "month" | "all") => void;
   setPaymentMethod: (method: "all" | "cash" | "transfer" | "lao_qr") => void;
   setStatus: (status: "all" | "completed" | "cancelled") => void;
@@ -66,17 +67,45 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       const records = await ordersApi.fetchOrders();
       set({ orders: records, isLoading: false, lastFetchedAt: Date.now() });
 
-      // Refresh detail view if open
+      // Refresh detail / reprint views if open
       const currentDetail = get().selectedOrderForDetail;
       if (currentDetail) {
         const updated = records.find((o) => o.id === currentDetail.id);
         if (updated) set({ selectedOrderForDetail: updated });
+      }
+      const currentReprint = get().orderForReprint;
+      if (currentReprint) {
+        const updated = records.find((o) => o.id === currentReprint.id);
+        if (updated) set({ orderForReprint: updated });
       }
     } catch (err) {
       console.error("[useOrderStore] loadOrders failed:", err);
       set({ isLoading: false });
     }
   },
+
+  markOrderCancelled: (orderId, reason) =>
+    set((state) => {
+      const updateOrder = (o: OrderRecord): OrderRecord => {
+        if (o.id !== orderId) return o;
+        const cancelNote = reason ? `[ຍົກເລີກບິນ]: ${reason}` : "[ຍົກເລີກບິນ]";
+        return {
+          ...o,
+          status: "cancelled",
+          notes: o.notes ? `${o.notes}\n${cancelNote}` : cancelNote,
+        };
+      };
+
+      return {
+        orders: state.orders.map(updateOrder),
+        selectedOrderForDetail: state.selectedOrderForDetail
+          ? updateOrder(state.selectedOrderForDetail)
+          : null,
+        orderForReprint: state.orderForReprint
+          ? updateOrder(state.orderForReprint)
+          : null,
+      };
+    }),
 
   setDateRange: (range) =>
     set((state) => ({ filters: { ...state.filters, dateRange: range } })),

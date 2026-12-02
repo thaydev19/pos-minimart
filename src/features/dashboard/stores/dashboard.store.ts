@@ -13,9 +13,11 @@ import {
   DashboardRecentOrder,
 } from "../types/dashboard.types";
 import { dashboardApi, DashboardStatsPayload } from "../api/dashboard.api";
+import { toLocalDateInputValue } from "@/utils/dateRange.util";
 
 interface DashboardState {
   timeRange: DashboardTimeRange;
+  customDate: string;
   kpis: DashboardKPIs | null;
   revenueSeries: RevenueTimeSeriesPoint[];
   paymentBreakdown: PaymentMethodBreakdown | null;
@@ -23,17 +25,24 @@ interface DashboardState {
   stockAlerts: DashboardStockAlert[];
   recentOrders: DashboardRecentOrder[];
   isLoading: boolean;
-  cacheByRange: Partial<
-    Record<DashboardTimeRange, { data: DashboardStatsPayload; fetchedAt: number }>
+  cacheByRange: Record<
+    string,
+    { data: DashboardStatsPayload; fetchedAt: number }
   >;
 
   // Actions
   loadDashboardStats: (forceRefresh?: boolean) => Promise<void>;
   setTimeRange: (range: DashboardTimeRange) => void;
+  setCustomDate: (dateStr: string) => void;
+}
+
+function getCacheKey(range: DashboardTimeRange, customDate: string): string {
+  return range === "custom" ? `custom:${customDate}` : range;
 }
 
 export const useDashboardStore = create<DashboardState>((set, get) => ({
   timeRange: "today",
+  customDate: toLocalDateInputValue(),
   kpis: null,
   revenueSeries: [],
   paymentBreakdown: null,
@@ -45,7 +54,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
   loadDashboardStats: async (forceRefresh = false) => {
     const range = get().timeRange;
-    const cached = get().cacheByRange[range];
+    const customDate = get().customDate;
+    const cacheKey = getCacheKey(range, customDate);
+    const cached = get().cacheByRange[cacheKey];
 
     if (cached) {
       if (get().kpis !== cached.data.kpis) {
@@ -68,13 +79,13 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     }
 
     try {
-      const data = await dashboardApi.fetchDashboardStats(range);
+      const data = await dashboardApi.fetchDashboardStats(range, customDate);
       set((state) => ({
         cacheByRange: {
           ...state.cacheByRange,
-          [range]: { data, fetchedAt: Date.now() },
+          [cacheKey]: { data, fetchedAt: Date.now() },
         },
-        ...(state.timeRange === range
+        ...(getCacheKey(state.timeRange, state.customDate) === cacheKey
           ? {
               kpis: data.kpis,
               revenueSeries: data.revenueSeries,
@@ -94,6 +105,11 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
   setTimeRange: (range) => {
     set({ timeRange: range });
+    get().loadDashboardStats();
+  },
+
+  setCustomDate: (dateStr) => {
+    set({ timeRange: "custom", customDate: dateStr });
     get().loadDashboardStats();
   },
 }));

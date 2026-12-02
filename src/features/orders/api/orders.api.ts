@@ -22,22 +22,38 @@ import { usePosStore } from "@/features/pos/stores/pos.store";
 export const ordersApi = {
   /**
    * Fetches past orders with their items from Supabase.
-   * Caches to Dexie for offline search.
+   * When bounds are omitted, caches latest 200 orders to Dexie for offline search.
    */
-  async fetchOrders(): Promise<OrderRecord[]> {
+  async fetchOrders(bounds?: { start: Date; end: Date }): Promise<OrderRecord[]> {
     try {
+      let ordersQuery = supabase
+        .from("orders")
+        .select("*, order_items(*)")
+        .order("offline_created_at", { ascending: false });
+
+      if (bounds) {
+        ordersQuery = ordersQuery
+          .gte("offline_created_at", bounds.start.toISOString())
+          .lt("offline_created_at", bounds.end.toISOString());
+      } else {
+        ordersQuery = ordersQuery.limit(200);
+      }
+
       const [ordersRes, localProds] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("*, order_items(*)")
-          .order("offline_created_at", { ascending: false })
-          .limit(200),
+        ordersQuery,
         offlineDb.products.toArray().catch(() => []),
       ]);
 
       if (ordersRes.error) {
         console.warn("[OrdersApi] Supabase orders error, falling back to Dexie:", ordersRes.error.message);
-        return this.fetchOrdersFromDexie();
+        const dexieOrders = await this.fetchOrdersFromDexie();
+        if (!bounds) return dexieOrders;
+        const s = bounds.start.getTime();
+        const e = bounds.end.getTime();
+        return dexieOrders.filter((o) => {
+          const t = new Date(o.offline_created_at).getTime();
+          return t >= s && t < e;
+        });
       }
 
       const prodMap = new Map<string, { name_lo: string; image_url?: string }>();
@@ -130,24 +146,33 @@ export const ordersApi = {
         return orderRecord;
       });
 
-      // Sync Dexie cleanly with latest authoritative server snapshot (clears deleted orders too)
-      offlineDb
-        .transaction("rw", [offlineDb.orders, offlineDb.order_items], async () => {
-          await offlineDb.orders.clear();
-          await offlineDb.order_items.clear();
-          if (allOrdersForDexie.length > 0) {
-            await offlineDb.orders.bulkPut(allOrdersForDexie);
-          }
-          if (allItemsForDexie.length > 0) {
-            await offlineDb.order_items.bulkPut(allItemsForDexie);
-          }
-        })
-        .catch(console.error);
+      // Sync Dexie cleanly only on full recent fetch (preserve offline cache when viewing a custom single day)
+      if (!bounds) {
+        offlineDb
+          .transaction("rw", [offlineDb.orders, offlineDb.order_items], async () => {
+            await offlineDb.orders.clear();
+            await offlineDb.order_items.clear();
+            if (allOrdersForDexie.length > 0) {
+              await offlineDb.orders.bulkPut(allOrdersForDexie);
+            }
+            if (allItemsForDexie.length > 0) {
+              await offlineDb.order_items.bulkPut(allItemsForDexie);
+            }
+          })
+          .catch(console.error);
+      }
 
       return records;
     } catch (err) {
       console.error("[OrdersApi] fetchOrders failed:", err);
-      return this.fetchOrdersFromDexie();
+      const dexieOrders = await this.fetchOrdersFromDexie();
+      if (!bounds) return dexieOrders;
+      const s = bounds.start.getTime();
+      const e = bounds.end.getTime();
+      return dexieOrders.filter((o) => {
+        const t = new Date(o.offline_created_at).getTime();
+        return t >= s && t < e;
+      });
     }
   },
 

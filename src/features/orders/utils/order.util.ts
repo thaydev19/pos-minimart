@@ -2,44 +2,34 @@
 // Order Utilities: Date Range Filtering, KPI Aggregation & Receipt Formatting
 // ============================================================================
 
-import { OrderRecord, OrderKPIs } from "../types/order.types";
+import { OrderRecord, OrderKPIs, OrdersDateRange } from "../types/order.types";
+import { getDateRangeBounds } from "@/utils/dateRange.util";
 
 /**
- * Filters orders by date range preset.
+ * Filters orders by date range preset or specific custom date (YYYY-MM-DD).
  */
 export function filterOrdersByDateRange(
   orders: OrderRecord[],
-  range: "today" | "week" | "month" | "all"
+  range: OrdersDateRange,
+  customDate?: string
 ): OrderRecord[] {
   if (range === "all") return orders;
 
-  const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const { start, end } = getDateRangeBounds(range, {
+    customDate,
+    weekLookbackDays: 7,
+    monthMode: "rolling_30_days",
+  });
 
-  if (range === "today") {
-    return orders.filter((o) => {
-      const time = new Date(o.offline_created_at).getTime();
-      return time >= startOfDay;
-    });
-  }
+  const startMs = start?.getTime();
+  const endMs = end?.getTime();
 
-  if (range === "week") {
-    const weekAgo = startOfDay - 7 * 24 * 60 * 60 * 1000;
-    return orders.filter((o) => {
-      const time = new Date(o.offline_created_at).getTime();
-      return time >= weekAgo;
-    });
-  }
-
-  if (range === "month") {
-    const monthAgo = startOfDay - 30 * 24 * 60 * 60 * 1000;
-    return orders.filter((o) => {
-      const time = new Date(o.offline_created_at).getTime();
-      return time >= monthAgo;
-    });
-  }
-
-  return orders;
+  return orders.filter((o) => {
+    const time = new Date(o.offline_created_at).getTime();
+    if (startMs !== undefined && time < startMs) return false;
+    if (endMs !== undefined && time >= endMs) return false;
+    return true;
+  });
 }
 
 /**

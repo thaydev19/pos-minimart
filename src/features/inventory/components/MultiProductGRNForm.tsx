@@ -38,9 +38,17 @@ import { formatLak } from "@/utils/formatLakCurrency";
 import { KipCurrencyInput } from "@/components/ui/kip-currency-input";
 import { ProductThumbnail } from "@/features/pos/components/ProductThumbnail";
 import { CameraBarcodeScannerModal } from "@/features/pos/components/CameraBarcodeScannerModal";
+import { PosAudioBeep } from "@/features/pos/hooks/useGlobalBarcodeScanner";
+import {
+  normalizeBarcodeInput,
+  parseBarcodeMultiplier,
+  getHardwareBarcodeChar,
+} from "@/utils/normalizeBarcodeInput";
 import { useCategories } from "@/features/categories";
 import { toast } from "sonner";
 import { isTauri } from "@/utils/tauri";
+
+const INITIAL_DROPDOWN_LIMIT = 50;
 
 const generateDefaultBillNumber = () => {
   const now = new Date();
@@ -83,18 +91,22 @@ function MultiProductGRNFormContent() {
   const [supplierName, setSupplierName] = useState("");
   const [notes, setNotes] = useState("");
 
-  // 2. Search & Filter State
+  // 2. Search & Filter State (50 initial + infinite scroll)
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_DROPDOWN_LIMIT);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const scanBufferRef = useRef<string>("");
+  const lastScanKeyTimeRef = useRef<number>(0);
 
-  // Reset highlighted index when query or category changes
+  // Reset highlighted index and visible batch limit when query, category or dropdown state changes
   useEffect(() => {
     setHighlightedIndex(0);
-  }, [searchQuery, selectedCategory]);
+    setVisibleLimit(INITIAL_DROPDOWN_LIMIT);
+  }, [searchQuery, selectedCategory, isSearchOpen]);
 
   // 3. Receipt Lines
   const [grnItems, setGrnItems] = useState<StockInItemFormData[]>([]);
@@ -128,11 +140,13 @@ function MultiProductGRNFormContent() {
     closeStockIn();
   };
 
-  // Helper to add or increment a product line
+  // Functional state update guarantees zero dropped items during rapid consecutive barcode scans
   const addOrIncrementProduct = (
     product: InventoryProductItem,
-    preferredMode?: "pack" | "base"
+    preferredMode?: "pack" | "base",
+    quantityToAdd: number = 1
   ) => {
+    const qtyDelta = Math.max(1, quantityToAdd);
     const packUnit = product.units?.find((u) => !u.is_base_unit && u.conversion_rate > 1);
     const hasPack = Boolean(packUnit);
 
@@ -141,25 +155,23 @@ function MultiProductGRNFormContent() {
     const conversionRate = usePack && packUnit ? packUnit.conversion_rate : 1;
     const initialUnitCostLak = (product.latest_cost_price || 0) * conversionRate;
 
-    const existingIndex = grnItems.findIndex((i) => i.product_id === product.id);
+    setGrnItems((prev) => {
+      const existingIndex = prev.findIndex((i) => i.product_id === product.id);
+      if (existingIndex >= 0) {
+        const updated = [...prev];
+        const existing = { ...updated[existingIndex] };
 
-    if (existingIndex >= 0) {
-      const updated = [...grnItems];
-      const existing = updated[existingIndex];
-
-      if (preferredMode === "pack" && hasPack && existing.conversion_rate === 1) {
-        existing.selected_unit_name = packUnit!.unit_name;
-        existing.conversion_rate = packUnit!.conversion_rate;
-        existing.input_cost_price = (product.latest_cost_price || 0) * packUnit!.conversion_rate;
-        existing.input_quantity += 1;
+        if (preferredMode === "pack" && hasPack && existing.conversion_rate === 1) {
+          existing.selected_unit_name = packUnit!.unit_name;
+          existing.conversion_rate = packUnit!.conversion_rate;
+          existing.input_cost_price = (product.latest_cost_price || 0) * packUnit!.conversion_rate;
+        }
+        existing.input_quantity += qtyDelta;
         existing.total_base_quantity = existing.input_quantity * existing.conversion_rate;
-      } else {
-        existing.input_quantity += 1;
-        existing.total_base_quantity = existing.input_quantity * existing.conversion_rate;
+        updated[existingIndex] = existing;
+        return updated;
       }
 
-      setGrnItems(updated);
-    } else {
       const newItem: StockInItemFormData = {
         id: crypto.randomUUID(),
         product_id: product.id,
@@ -168,8 +180,8 @@ function MultiProductGRNFormContent() {
         base_unit: product.base_unit,
         selected_unit_name: selectedUnitName,
         conversion_rate: conversionRate,
-        input_quantity: 1,
-        total_base_quantity: conversionRate,
+        input_quantity: qtyDelta,
+        total_base_quantity: qtyDelta * conversionRate,
         input_cost_price: initialUnitCostLak,
         base_unit_cost: product.latest_cost_price || 0,
         batch_number: generateDefaultBatchNumber(),
@@ -177,13 +189,72 @@ function MultiProductGRNFormContent() {
         is_perishable: Boolean(product.is_perishable),
       };
 
-      setGrnItems((prev) => [newItem, ...prev]);
-    }
+      return [newItem, ...prev];
+    });
 
     setSearchQuery("");
     setIsSearchOpen(false);
     setFormError(null);
   };
+
+  const findProductByExactBarcode = (
+    rawCode: string
+  ): { product: InventoryProductItem; mode: "base" | "pack"; quantity: number; cleanCode: string } | null => {
+    const trimmed = rawCode.trim();
+    if (!trimmed) return null;
+
+    const { quantity, barcode: rawWithoutMultiplier } = parseBarcodeMultiplier(trimmed);
+    const normalized = normalizeBarcodeInput(rawWithoutMultiplier);
+    if (!normalized) return null;
+
+    const lowerNormalized = normalized.toLowerCase();
+
+    const exactBase = itemsCatalog.find(
+      (p) =>
+        p.barcode &&
+        (p.barcode.toLowerCase() === lowerNormalized ||
+          normalizeBarcodeInput(p.barcode).toLowerCase() === lowerNormalized)
+    );
+    if (exactBase) {
+      return { product: exactBase, mode: "base", quantity, cleanCode: normalized };
+    }
+
+    const exactPack = itemsCatalog.find((p) =>
+      p.units?.some(
+        (u) =>
+          !u.is_base_unit &&
+          u.barcode &&
+          (u.barcode.toLowerCase() === lowerNormalized ||
+            normalizeBarcodeInput(u.barcode).toLowerCase() === lowerNormalized)
+      )
+    );
+    if (exactPack) {
+      return { product: exactPack, mode: "pack", quantity, cleanCode: normalized };
+    }
+
+    return null;
+  };
+
+  const processBarcodeForGrn = (rawCode: string): boolean => {
+    const matched = findProductByExactBarcode(rawCode);
+    if (matched) {
+      addOrIncrementProduct(matched.product, matched.mode, matched.quantity);
+      PosAudioBeep.playSuccess();
+      const unitSuffix = matched.mode === "pack" ? " (ແພັກ)" : "";
+      const qtySuffix = matched.quantity > 1 ? ` x${matched.quantity}` : "";
+      toast.success(`ເພີ່ມ "${matched.product.name_lo}"${unitSuffix}${qtySuffix} ເຂົ້າໃບຮັບແລ້ວ`);
+      return true;
+    }
+
+    const { barcode: cleaned } = parseBarcodeMultiplier(rawCode.trim());
+    const normalized = normalizeBarcodeInput(cleaned);
+    PosAudioBeep.playError();
+    toast.error(`ບໍ່ພົບສິນຄ້າທີ່ມີບາໂຄດ: ${normalized || rawCode.trim()}`);
+    return false;
+  };
+
+  const processBarcodeForGrnRef = useRef(processBarcodeForGrn);
+  processBarcodeForGrnRef.current = processBarcodeForGrn;
 
   // Preload catalog and handle initial product ID
   useEffect(() => {
@@ -205,61 +276,139 @@ function MultiProductGRNFormContent() {
     }
   }, [isStockInOpen, itemsCatalog.length, initialProductId]);
 
-  // Keyboard shortcut: F1 to focus search bar
+  // Keyboard shortcuts (F1, Esc) + Global Hardware Barcode Gun Listener inside GRN Modal
+  // Works even when no search input is focused (mirrors POS terminal behavior)
   useEffect(() => {
     if (!isStockInOpen) return;
 
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleGlobalModalKeyDown = (e: KeyboardEvent) => {
       if (e.key === "F1") {
         e.preventDefault();
         searchInputRef.current?.focus();
-      } else if (e.key === "Escape" && !isCameraScannerOpen && editingItemIndex === null) {
+        setIsSearchOpen(true);
+        return;
+      }
+
+      if (e.key === "Escape" && !isCameraScannerOpen && editingItemIndex === null) {
         handleClose();
+        return;
+      }
+
+      if (isCameraScannerOpen || editingItemIndex !== null) return;
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isFocusedOnTextInput = Boolean(
+        activeEl &&
+          (activeEl.tagName === "INPUT" ||
+            activeEl.tagName === "TEXTAREA" ||
+            activeEl.isContentEditable)
+      );
+
+      // Search input handles its own Enter & typing natively; other text/number inputs shouldn't be hijacked
+      if (isFocusedOnTextInput) {
+        scanBufferRef.current = "";
+        return;
+      }
+
+      const now = performance.now();
+      const timeDiff = now - lastScanKeyTimeRef.current;
+      lastScanKeyTimeRef.current = now;
+
+      if (e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") {
+        if (scanBufferRef.current.length >= 2) {
+          e.preventDefault();
+          e.stopPropagation();
+          const scanned = scanBufferRef.current;
+          scanBufferRef.current = "";
+          processBarcodeForGrnRef.current(scanned);
+          return;
+        }
+        scanBufferRef.current = "";
+        return;
+      }
+
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+      const char = getHardwareBarcodeChar(e);
+      if (char === null) return;
+
+      if (timeDiff < 55) {
+        scanBufferRef.current += char;
+      } else {
+        scanBufferRef.current = char;
+      }
+
+      if (timeDiff > 100 && scanBufferRef.current.length > 1) {
+        scanBufferRef.current = "";
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleGlobalModalKeyDown, true);
+    return () => window.removeEventListener("keydown", handleGlobalModalKeyDown, true);
   }, [isStockInOpen, isCameraScannerOpen, editingItemIndex]);
 
-  // Filtered products for autocomplete search (computed only when dropdown is open)
-  const filteredProducts = useMemo(() => {
+  // All matching products (untruncated) + infinite-scroll slice starting at 50
+  const allMatchingProducts = useMemo(() => {
     if (!isSearchOpen) return [];
-    if (!searchQuery.trim() && selectedCategory === "all") {
-      return itemsCatalog.slice(0, 30);
+    const rawQ = searchQuery.trim();
+    const normalizedQ = normalizeBarcodeInput(rawQ).toLowerCase();
+    const q = rawQ.toLowerCase();
+
+    if (!q && selectedCategory === "all") {
+      return itemsCatalog;
     }
 
-    const q = searchQuery.toLowerCase().trim();
-    return itemsCatalog
-      .filter((p) => {
-        const matchesCategory =
-          selectedCategory === "all" ||
-          p.category_id === selectedCategory ||
-          (p.category_name &&
-            p.category_name.toLowerCase() === selectedCategory.toLowerCase());
+    return itemsCatalog.filter((p) => {
+      const matchesCategory =
+        selectedCategory === "all" ||
+        p.category_id === selectedCategory ||
+        (p.category_name &&
+          p.category_name.toLowerCase() === selectedCategory.toLowerCase());
 
-        if (!matchesCategory) return false;
-        if (!q) return true;
+      if (!matchesCategory) return false;
+      if (!q) return true;
 
-        const matchesBarcode = p.barcode.toLowerCase().includes(q);
-        const matchesName = p.name_lo.toLowerCase().includes(q);
-        const matchesPackBarcode = p.units?.some((u) =>
-          u.barcode?.toLowerCase().includes(q)
-        );
+      const matchesBarcode =
+        p.barcode.toLowerCase().includes(q) ||
+        (normalizedQ && p.barcode.toLowerCase().includes(normalizedQ));
+      const matchesName = p.name_lo.toLowerCase().includes(q);
+      const matchesPackBarcode = p.units?.some(
+        (u) =>
+          u.barcode?.toLowerCase().includes(q) ||
+          (normalizedQ && u.barcode?.toLowerCase().includes(normalizedQ))
+      );
 
-        return matchesBarcode || matchesName || matchesPackBarcode;
-      })
-      .slice(0, 40);
+      return matchesBarcode || matchesName || matchesPackBarcode;
+    });
   }, [isSearchOpen, itemsCatalog, searchQuery, selectedCategory]);
+
+  const filteredProducts = useMemo(
+    () => allMatchingProducts.slice(0, visibleLimit),
+    [allMatchingProducts, visibleLimit]
+  );
+
+  const hasMoreProducts = visibleLimit < allMatchingProducts.length;
+
+  const handleDropdownScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (!hasMoreProducts) return;
+    const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
+    if (scrollTop + clientHeight >= scrollHeight - 60) {
+      setVisibleLimit((prev) => prev + INITIAL_DROPDOWN_LIMIT);
+    }
+  };
 
   // Search keyboard navigation (Arrow keys + Enter + Esc)
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setIsSearchOpen(true);
-      setHighlightedIndex((prev) =>
-        prev < filteredProducts.length - 1 ? prev + 1 : prev
-      );
+      setHighlightedIndex((prev) => {
+        const nextIdx = prev < filteredProducts.length - 1 ? prev + 1 : prev;
+        if (nextIdx >= filteredProducts.length - 3 && hasMoreProducts) {
+          setVisibleLimit((limit) => limit + INITIAL_DROPDOWN_LIMIT);
+        }
+        return nextIdx;
+      });
       return;
     }
     if (e.key === "ArrowUp") {
@@ -275,7 +424,21 @@ function MultiProductGRNFormContent() {
       e.preventDefault();
       const query = searchQuery.trim();
 
-      // If dropdown is open and user pressed enter on a highlighted item
+      // 1. Always prioritize exact barcode scan match (supports Lao/Thai layout normalization & N*barcode)
+      if (query) {
+        const exactMatch = findProductByExactBarcode(query);
+        if (exactMatch) {
+          addOrIncrementProduct(
+            exactMatch.product,
+            exactMatch.mode,
+            exactMatch.quantity
+          );
+          PosAudioBeep.playSuccess();
+          return;
+        }
+      }
+
+      // 2. Otherwise pick currently highlighted item in open dropdown
       if (
         isSearchOpen &&
         filteredProducts.length > 0 &&
@@ -286,70 +449,19 @@ function MultiProductGRNFormContent() {
         return;
       }
 
-      if (!query) return;
-
-      const exactBarcode = itemsCatalog.find(
-        (p) => p.barcode && p.barcode.toLowerCase() === query.toLowerCase()
-      );
-
-      if (exactBarcode) {
-        addOrIncrementProduct(exactBarcode, "base");
-        return;
-      }
-
-      const packBarcodeProduct = itemsCatalog.find((p) =>
-        p.units?.some(
-          (u) =>
-            !u.is_base_unit &&
-            u.barcode &&
-            u.barcode.toLowerCase() === query.toLowerCase()
-        )
-      );
-
-      if (packBarcodeProduct) {
-        addOrIncrementProduct(packBarcodeProduct, "pack");
-        return;
-      }
-
       if (filteredProducts.length > 0) {
         addOrIncrementProduct(filteredProducts[0]);
+      } else if (query) {
+        PosAudioBeep.playError();
+        toast.error(`ບໍ່ພົບສິນຄ້າທີ່ກົງກັບ: ${normalizeBarcodeInput(query) || query}`);
       }
     }
   };
 
   // Optical camera barcode scan handler (Shared with POS)
   const handleCameraBarcodeDetected = (code: string) => {
-    const trimmed = code.trim();
-    if (!trimmed) return;
-
-    // 1. Check exact base product barcode
-    const exactBarcode = itemsCatalog.find(
-      (p) => p.barcode && p.barcode.toLowerCase() === trimmed.toLowerCase()
-    );
-
-    if (exactBarcode) {
-      addOrIncrementProduct(exactBarcode, "base");
-      toast.success(`ເພີ່ມ "${exactBarcode.name_lo}" ເຂົ້າໃບຮັບແລ້ວ`);
-      return;
-    }
-
-    // 2. Check pack barcode
-    const packBarcodeProduct = itemsCatalog.find((p) =>
-      p.units?.some(
-        (u) =>
-          !u.is_base_unit &&
-          u.barcode &&
-          u.barcode.toLowerCase() === trimmed.toLowerCase()
-      )
-    );
-
-    if (packBarcodeProduct) {
-      addOrIncrementProduct(packBarcodeProduct, "pack");
-      toast.success(`ເພີ່ມ "${packBarcodeProduct.name_lo}" (ແພັກ) ເຂົ້າໃບຮັບແລ້ວ`);
-      return;
-    }
-
-    toast.error(`ບໍ່ພົບສິນຄ້າທີ່ມີບາໂຄດ: ${trimmed}`);
+    if (!code.trim()) return;
+    processBarcodeForGrn(code);
   };
 
   // Toggle unit mode (base vs pack)
@@ -606,14 +718,19 @@ function MultiProductGRNFormContent() {
                   </div>
                 </div>
 
-                {/* Autocomplete Dropdown: Floating z-50, optimized height (max-h-72), product images, keyboard nav */}
+                {/* Autocomplete Dropdown: 50 initial + infinite scroll, product thumbnails, keyboard nav */}
                 {isSearchOpen && (
                   <>
                     {filteredProducts.length > 0 ? (
-                      <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5">
+                      <div
+                        onScroll={handleDropdownScroll}
+                        className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5"
+                      >
                         {/* Header bar inside dropdown */}
                         <div className="sticky top-0 z-10 flex items-center justify-between px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-500 bg-slate-50">
-                          <span>ພົບ {filteredProducts.length} ລາຍການ</span>
+                          <span>
+                            ສະແດງ {filteredProducts.length} / {allMatchingProducts.length} ລາຍການ
+                          </span>
                           <span className="text-slate-400 font-normal">ກົດ Enter ຫຼື ຄລິກເພື່ອເລືອກ</span>
                         </div>
 
@@ -668,6 +785,16 @@ function MultiProductGRNFormContent() {
                               </div>
                             );
                           })}
+
+                          {hasMoreProducts && (
+                            <button
+                              type="button"
+                              onClick={() => setVisibleLimit((prev) => prev + INITIAL_DROPDOWN_LIMIT)}
+                              className="w-full py-2 text-center text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer"
+                            >
+                              ເລື່ອນລົງ ຫຼື ຄລິກເພື່ອໂຫຼດເພີ່ມ (+{Math.min(INITIAL_DROPDOWN_LIMIT, allMatchingProducts.length - filteredProducts.length)} ລາຍການ)
+                            </button>
+                          )}
                         </div>
                       </div>
                     ) : searchQuery.trim() ? (

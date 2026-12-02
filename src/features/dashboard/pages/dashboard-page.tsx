@@ -5,7 +5,7 @@
 // 100% Real Database Connected with TanStack / Zustand & Supabase Queries
 // ============================================================================
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -21,6 +21,7 @@ import {
   Percent,
   Wallet,
   QrCode,
+  Calendar,
 } from "lucide-react";
 import { useDashboardStore } from "../stores/dashboard.store";
 import { DashboardTimeRange, DashboardRecentOrder } from "../types/dashboard.types";
@@ -28,6 +29,7 @@ import { formatLak } from "@/utils/formatLakCurrency";
 import type { OrderRecord } from "@/features/orders/types/order.types";
 import { ordersApi } from "@/features/orders/api/orders.api";
 import { DEFAULT_STORE } from "@/features/pos/constants/pos.constants";
+import { toLocalDateInputValue } from "@/utils/dateRange.util";
 
 const OrderDetailModal = dynamic(
   () =>
@@ -40,7 +42,9 @@ const OrderDetailModal = dynamic(
 export function DashboardPage() {
   const {
     timeRange,
+    customDate,
     setTimeRange,
+    setCustomDate,
     kpis,
     paymentBreakdown,
     stockAlerts,
@@ -51,6 +55,7 @@ export function DashboardPage() {
 
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const customDateInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadDashboardStats();
@@ -103,9 +108,10 @@ export function DashboardPage() {
   };
 
   const timeRangeOptions: { id: DashboardTimeRange; label: string }[] = [
-    { id: "today", label: "ມື້ນີ້ (Today)" },
-    { id: "week", label: "7 ວັນຜ່ານມາ (Week)" },
-    { id: "month", label: "30 ວັນຜ່ານມາ (Month)" },
+    { id: "today", label: "ມື້ນີ້" },
+    { id: "yesterday", label: "ມື້ວານ" },
+    { id: "week", label: "7 ວັນ" },
+    { id: "month", label: "30 ວັນ" },
   ];
 
   const totalRevenue = kpis?.totalRevenue || 0;
@@ -133,37 +139,68 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Time Range Selector (min-h-[48px]) */}
-          <div className="flex items-center rounded-2xl bg-slate-100 p-1.5 border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {/* Compact Time Range Selector for small POS screens */}
+          <div className="flex flex-wrap items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs gap-0.5">
             {timeRangeOptions.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setTimeRange(opt.id)}
-                className={`min-h-[48px] h-12 rounded-xl px-4 py-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer active:scale-95 touch-manipulation select-none ${
+                className={`h-8.5 rounded-lg px-3 text-xs font-extrabold transition-all cursor-pointer active:scale-95 touch-manipulation select-none whitespace-nowrap ${
                   timeRange === opt.id
-                    ? "bg-white text-emerald-800 shadow-sm border border-slate-200/60"
+                    ? "bg-white text-emerald-800 shadow-2xs border border-slate-200/80"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 {opt.label}
               </button>
             ))}
+
+            {timeRange === "custom" ? (
+              <label className="flex items-center gap-1 h-8.5 rounded-lg border border-emerald-400 bg-white px-2 text-xs font-extrabold text-emerald-800 shadow-2xs cursor-pointer">
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <input
+                  ref={customDateInputRef}
+                  type="date"
+                  value={customDate}
+                  max={toLocalDateInputValue()}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    setCustomDate(e.target.value);
+                  }}
+                  className="bg-transparent outline-none text-xs font-extrabold cursor-pointer w-[112px]"
+                />
+              </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setTimeRange("custom");
+                  setTimeout(() => {
+                    try {
+                      customDateInputRef.current?.showPicker?.();
+                    } catch {}
+                  }, 20);
+                }}
+                className="h-8.5 rounded-lg px-3 text-xs font-extrabold text-slate-600 hover:text-slate-900 transition-all cursor-pointer active:scale-95 touch-manipulation select-none flex items-center gap-1 whitespace-nowrap"
+              >
+                <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                <span>ວັນທີ</span>
+              </button>
+            )}
           </div>
 
-          {/* Refresh Data Button (min-h-[48px]) */}
+          {/* Refresh Data Button */}
           <button
             type="button"
             onClick={() => loadDashboardStats(true)}
             disabled={isLoading}
-            className="flex min-h-[48px] h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-emerald-700 active:scale-95 transition-all shadow-2xs cursor-pointer disabled:opacity-50 touch-manipulation"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-emerald-700 active:scale-95 transition-all shadow-2xs cursor-pointer disabled:opacity-50 touch-manipulation shrink-0"
             title="ໂຫຼດຂໍ້ມູນໃໝ່ (Refresh)"
           >
-            <RefreshCw className={`h-5 w-5 ${isLoading ? "animate-spin text-emerald-600" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin text-emerald-600" : ""}`} />
           </button>
-
-          
         </div>
       </div>
 

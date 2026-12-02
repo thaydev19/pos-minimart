@@ -5,7 +5,7 @@
 // 100% Real Supabase + Dexie Offline DB, Strict Lao Localization
 // ============================================================================
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Receipt,
@@ -14,6 +14,7 @@ import {
   Clock,
   X,
   Ban,
+  Calendar,
 } from "lucide-react";
 import { useOrders } from "../hooks/useOrders";
 import { useOrderStore } from "../stores/order.store";
@@ -25,6 +26,7 @@ import { HardwareService } from "@/features/pos/services/hardware.service";
 import { DEFAULT_STORE } from "@/features/pos/constants/pos.constants";
 import { ReceiptData } from "@/utils/printer.adapter";
 import { formatReceiptDateTime } from "../utils/order.util";
+import { toLocalDateInputValue } from "@/utils/dateRange.util";
 import { toast } from "sonner";
 
 const OrderDetailModal = dynamic(
@@ -53,6 +55,7 @@ export function OrdersPage() {
 
   const filters = useOrderStore((s) => s.filters);
   const setDateRange = useOrderStore((s) => s.setDateRange);
+  const setCustomDate = useOrderStore((s) => s.setCustomDate);
   const setPaymentMethod = useOrderStore((s) => s.setPaymentMethod);
   const setStatus = useOrderStore((s) => s.setStatus);
   const setSearchTerm = useOrderStore((s) => s.setSearchTerm);
@@ -64,6 +67,7 @@ export function OrdersPage() {
   const orderForReprint = useOrderStore((s) => s.orderForReprint);
   const setReprintOrder = useOrderStore((s) => s.setReprintOrder);
   const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
+  const customDateInputRef = useRef<HTMLInputElement>(null);
 
   const handlePrintReceipt = async () => {
     if (!orderForReprint || isPrintingReceipt) return;
@@ -175,72 +179,105 @@ export function OrdersPage() {
           {/* Orders Top Summary KPIs */}
           <OrderSummaryCards kpis={kpis} />
 
-          {/* Orders Filter & Search Toolbar (Touchscreen standard min-h-[48px]) */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-zinc-200/80 shadow-2xs select-none touch-manipulation">
-            {/* Search Input (h-12 / 48px) */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                value={filters.searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="ຄົ້ນຫາເລກທີບິນ, ຊື່ພະນັກງານ, ຊື່ສິນຄ້າ..."
-                className="h-12 w-full rounded-2xl border border-slate-200 pl-10 pr-4 text-xs sm:text-sm font-semibold outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10 transition-colors"
-              />
-            </div>
-
-            {/* Filters Row (All elements min-h-[48px]) */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Date Range Chips */}
-              <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50 p-1 shadow-2xs">
-                {(["today", "week", "month", "all"] as const).map((r) => {
-                  const labelMap = {
-                    today: "ມື້ນີ້",
-                    week: "7 ວັນ",
-                    month: "30 ວັນ",
-                    all: "ທັງໝົດ",
-                  };
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => {
-                        triggerHapticFeedback(20);
-                        setDateRange(r);
-                      }}
-                      className={`min-h-[40px] h-10 rounded-xl px-3.5 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 ${
-                        filters.dateRange === r
-                          ? "bg-white text-emerald-800 shadow-sm border border-slate-200/60"
-                          : "text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      {labelMap[r]}
-                    </button>
-                  );
-                })}
+          {/* Orders Filter & Search Toolbar (Compact for small POS screens) */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-zinc-200/80 shadow-2xs select-none touch-manipulation">
+            {/* Row/Group 1: Search Input + Payment & Status Filters */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={filters.searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="ຄົ້ນຫາເລກບິນ, ພະນັກງານ, ສິນຄ້າ..."
+                  className="h-10 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-xs font-semibold outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10 transition-colors"
+                />
               </div>
 
-              {/* Payment Method Dropdown (h-12) */}
               <select
                 value={filters.paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as any)}
-                className="h-12 rounded-2xl border border-slate-200 bg-white px-3.5 text-xs sm:text-sm font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
+                className="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shrink-0"
               >
-                <option value="all">ທຸກວິທີຊຳລະ (All)</option>
-                <option value="cash">ເງິນສົດ (Cash)</option>
-                <option value="transfer">LAO QR (Transfer)</option>
+                <option value="all">ທຸກຊ່ອງທາງ</option>
+                <option value="cash">ເງິນສົດ</option>
+                <option value="transfer">LAO QR</option>
               </select>
 
-              {/* Status Dropdown (h-12) */}
               <select
                 value={filters.status}
                 onChange={(e) => setStatus(e.target.value as any)}
-                className="h-12 rounded-2xl border border-slate-200 bg-white px-3.5 text-xs sm:text-sm font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
+                className="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shrink-0"
               >
-                <option value="all">ທຸກສະຖານະ (All)</option>
-                <option value="completed">ສຳເລັດ (Completed)</option>
-                <option value="cancelled">ຍົກເລີກ (Cancelled)</option>
+                <option value="all">ທຸກສະຖານະ</option>
+                <option value="completed">ສຳເລັດ</option>
+                <option value="cancelled">ຍົກເລີກ</option>
               </select>
+            </div>
+
+            {/* Row/Group 2: Date Range Chips + Inline Date Picker */}
+            <div className="flex flex-wrap items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-2xs gap-0.5 shrink-0">
+              {(["today", "yesterday", "week", "month", "all"] as const).map((r) => {
+                const labelMap = {
+                  today: "ມື້ນີ້",
+                  yesterday: "ມື້ວານ",
+                  week: "7 ວັນ",
+                  month: "30 ວັນ",
+                  all: "ທັງໝົດ",
+                };
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      triggerHapticFeedback(20);
+                      setDateRange(r);
+                    }}
+                    className={`h-8 rounded-lg px-2.5 text-xs font-bold transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+                      filters.dateRange === r
+                        ? "bg-white text-emerald-800 shadow-2xs border border-slate-200/80"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    {labelMap[r]}
+                  </button>
+                );
+              })}
+
+              {filters.dateRange === "custom" ? (
+                <label className="flex items-center gap-1 h-8 rounded-lg border border-emerald-400 bg-white px-2 text-xs font-bold text-emerald-800 shadow-2xs cursor-pointer">
+                  <Calendar className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <input
+                    ref={customDateInputRef}
+                    type="date"
+                    value={filters.customDate}
+                    max={toLocalDateInputValue()}
+                    onChange={(e) => {
+                      if (!e.target.value) return;
+                      triggerHapticFeedback(20);
+                      setCustomDate(e.target.value);
+                    }}
+                    className="bg-transparent outline-none text-xs font-bold cursor-pointer w-[112px]"
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHapticFeedback(20);
+                    setDateRange("custom");
+                    setTimeout(() => {
+                      try {
+                        customDateInputRef.current?.showPicker?.();
+                      } catch {}
+                    }, 20);
+                  }}
+                  className="h-8 rounded-lg px-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-all cursor-pointer active:scale-95 flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>ວັນທີ</span>
+                </button>
+              )}
             </div>
           </div>
 

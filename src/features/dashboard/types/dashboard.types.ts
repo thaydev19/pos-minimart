@@ -2,7 +2,7 @@
 // Dashboard Type Definitions - Enterprise Lao Retail POS
 // ============================================================================
 
-export type DashboardTimeRange = "today" | "week" | "month";
+export type DashboardTimeRange = "today" | "yesterday" | "week" | "month" | "custom";
 
 export interface DashboardKPIs {
   totalRevenue: number;

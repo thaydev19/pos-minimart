@@ -19,7 +19,7 @@ import { usePosStore } from "../stores/pos.store";
  * Native Web Audio synthesizer for instant POS hardware sound feedback
  * Works 100% offline without external audio files
  */
-class PosAudioBeep {
+export class PosAudioBeep {
   private static ctx: AudioContext | null = null;
 
   private static getContext(): AudioContext | null {

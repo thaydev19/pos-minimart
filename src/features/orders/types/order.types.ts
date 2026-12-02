@@ -50,8 +50,17 @@ export interface VoidOrderInput {
   notes?: string;
 }
 
+export type OrdersDateRange =
+  | "today"
+  | "yesterday"
+  | "week"
+  | "month"
+  | "custom"
+  | "all";
+
 export interface OrdersFilter {
-  dateRange: "today" | "week" | "month" | "all";
+  dateRange: OrdersDateRange;
+  customDate: string;
   paymentMethod: "all" | "cash" | "transfer" | "lao_qr";
   status: "all" | "completed" | "cancelled";
   searchTerm: string;

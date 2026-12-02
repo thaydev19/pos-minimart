@@ -13,7 +13,7 @@ import {
   DashboardStockAlert,
   DashboardRecentOrder,
 } from "../types/dashboard.types";
-import { getStartDateForRange } from "../utils/dashboard.util";
+import { getDateBoundsForRange } from "../utils/dashboard.util";
 import { calculateDaysUntilExpiry } from "@/features/inventory/utils/inventory.util";
 
 export interface DashboardStatsPayload {
@@ -121,7 +121,7 @@ function buildDashboardSnapshot(
 
   const revenueSeries: RevenueTimeSeriesPoint[] = [];
 
-  if (range === "today") {
+  if (range === "today" || range === "yesterday" || range === "custom") {
     const slots = ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"];
     for (const slot of slots) {
       const slotHour = parseInt(slot.split(":")[0], 10);
@@ -254,10 +254,13 @@ function buildDashboardSnapshot(
 
 export const dashboardApi = {
   async fetchDashboardStatsFromDexie(
-    range: DashboardTimeRange
+    range: DashboardTimeRange,
+    customDate?: string
   ): Promise<DashboardStatsPayload> {
     try {
-      const startMs = getStartDateForRange(range).getTime();
+      const { start, end } = getDateBoundsForRange(range, customDate);
+      const startMs = start.getTime();
+      const endMs = end?.getTime();
       const [localOrders, localItems, localProducts, localBatches] = await Promise.all([
         offlineDb.orders.toArray(),
         offlineDb.order_items.toArray(),
@@ -277,11 +280,13 @@ export const dashboardApi = {
         order_items: itemsByOrder.get(o.id) || [],
       }));
 
-      const rangeOrders = enrichedOrders.filter(
-        (o) =>
-          o.status === "completed" &&
-          new Date(o.offline_created_at).getTime() >= startMs
-      );
+      const rangeOrders = enrichedOrders.filter((o) => {
+        if (o.status !== "completed") return false;
+        const t = new Date(o.offline_created_at).getTime();
+        if (t < startMs) return false;
+        if (endMs !== undefined && t >= endMs) return false;
+        return true;
+      });
 
       const sortedBatches = localBatches
         .filter((b) => (Number(b.quantity_on_hand) || 0) > 0)
@@ -290,29 +295,41 @@ export const dashboardApi = {
             new Date(a.expiry_date).getTime() - new Date(b.expiry_date).getTime()
         );
 
+      const fallbackOrders =
+        range === "today" && rangeOrders.length === 0 ? enrichedOrders : [];
+
       return buildDashboardSnapshot(
         rangeOrders,
         localProducts,
         sortedBatches,
         range,
-        enrichedOrders
+        fallbackOrders
       );
     } catch {
       return emptyDashboardStats();
     }
   },
 
-  async fetchDashboardStats(range: DashboardTimeRange): Promise<DashboardStatsPayload> {
-    const startDate = getStartDateForRange(range);
-    const startDateIso = startDate.toISOString();
+  async fetchDashboardStats(
+    range: DashboardTimeRange,
+    customDate?: string
+  ): Promise<DashboardStatsPayload> {
+    const { start, end } = getDateBoundsForRange(range, customDate);
+    const startDateIso = start.toISOString();
 
     try {
+      let ordersQuery = supabase
+        .from("orders")
+        .select("*, order_items(*)")
+        .gte("offline_created_at", startDateIso)
+        .eq("status", "completed");
+
+      if (end) {
+        ordersQuery = ordersQuery.lt("offline_created_at", end.toISOString());
+      }
+
       const [ordersRes, latestOrdersRes, productsRes, batchesRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("*, order_items(*)")
-          .gte("offline_created_at", startDateIso)
-          .eq("status", "completed"),
+        ordersQuery,
         supabase
           .from("orders")
           .select("*, order_items(*)")
@@ -329,18 +346,19 @@ export const dashboardApi = {
       ]);
 
       if (ordersRes.error) {
-        return this.fetchDashboardStatsFromDexie(range);
+        return this.fetchDashboardStatsFromDexie(range, customDate);
       }
 
       const orders = ordersRes.data || [];
-      const fallbackOrders = orders.length === 0 ? latestOrdersRes.data || [] : [];
+      const fallbackOrders =
+        range === "today" && orders.length === 0 ? latestOrdersRes.data || [] : [];
       const products = productsRes.data || [];
       const batches = batchesRes.data || [];
 
       return buildDashboardSnapshot(orders, products, batches, range, fallbackOrders);
     } catch (err) {
       console.error("[DashboardApi] fetchDashboardStats failed:", err);
-      return this.fetchDashboardStatsFromDexie(range);
+      return this.fetchDashboardStatsFromDexie(range, customDate);
     }
   },
 };

@@ -10,6 +10,7 @@ import { filterOrdersByDateRange, computeOrderKPIs } from "../utils/order.util";
 
 export function useOrders() {
   const orders = useOrderStore((s) => s.orders);
+  const customOrdersByDate = useOrderStore((s) => s.customOrdersByDate);
   const isLoading = useOrderStore((s) => s.isLoading);
   const filters = useOrderStore((s) => s.filters);
   const loadOrders = useOrderStore((s) => s.loadOrders);
@@ -18,9 +19,18 @@ export function useOrders() {
     loadOrders();
   }, [loadOrders]);
 
+  const sourceOrders =
+    filters.dateRange === "custom"
+      ? customOrdersByDate[filters.customDate] ?? orders
+      : orders;
+
   const filteredOrders = useMemo(() => {
     // 1. Date Range
-    let result = filterOrdersByDateRange(orders, filters.dateRange);
+    let result = filterOrdersByDateRange(
+      sourceOrders,
+      filters.dateRange,
+      filters.customDate
+    );
 
     // 2. Shift Filter
     if (filters.shiftId) {
@@ -54,7 +64,7 @@ export function useOrders() {
     }
 
     return result;
-  }, [orders, filters]);
+  }, [sourceOrders, filters]);
 
   const kpis = useMemo(() => computeOrderKPIs(filteredOrders), [filteredOrders]);
 

@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS public.product_units (
     unit_name VARCHAR(50) NOT NULL, -- e.g. ປ໋ອງ (Lon), ແພັກ (Lốc 6), ແກັດ (Thùng 24)
     conversion_rate NUMERIC(10, 2) NOT NULL DEFAULT 1, -- e.g. 1, 6, 24
     selling_price NUMERIC(15, 2) NOT NULL, -- Giá bán riêng theo đơn vị
+    cost_price NUMERIC(15, 2) DEFAULT 0, -- Giá nhập riêng theo đơn vị (Pack/Thùng)
     barcode VARCHAR(100), -- Barcode riêng nếu thùng/lốc có mã riêng
     is_base_unit BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW()

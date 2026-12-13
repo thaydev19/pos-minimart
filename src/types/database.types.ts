@@ -64,6 +64,7 @@ export interface ProductUnitEntity {
   unit_name: string;
   conversion_rate: number;
   selling_price: number;
+  cost_price?: number;
   barcode?: string;
   is_base_unit: boolean;
   created_at?: string;

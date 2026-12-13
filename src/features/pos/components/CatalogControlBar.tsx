@@ -77,6 +77,7 @@ export function CatalogControlBar({
           <input
             ref={inputRef}
             type="text"
+            data-scanner-input="true"
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={lo.pos.scanOrSearchPlaceholder}

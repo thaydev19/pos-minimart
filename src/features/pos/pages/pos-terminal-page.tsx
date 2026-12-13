@@ -156,7 +156,7 @@ export function PosTerminalPage() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#F8F9FA] select-none text-slate-900 font-sans">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#F8F9FA] select-none text-slate-900 font-sans">
       <PosHeader />
 
       {/* Network Offline / Pending Sync Status Bar */}
@@ -271,7 +271,10 @@ export function PosTerminalPage() {
 
       {/* Floating Bottom Cart Bar (Mobile Only: < 520px when cart has items) */}
       {totals.totalItemCount > 0 && !isMobileCartOpen && (
-        <div className="fixed bottom-3 left-3 right-3 z-40 min-[520px]:hidden">
+        <div
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}
+          className="fixed bottom-3 left-3 right-3 z-40 min-[520px]:hidden"
+        >
           <button
             type="button"
             onClick={() => setIsMobileCartOpen(true)}
@@ -309,7 +312,7 @@ export function PosTerminalPage() {
             className="absolute inset-0"
             onClick={() => setIsMobileCartOpen(false)}
           />
-          <div className="relative mt-auto h-[90vh] w-full rounded-t-2xl bg-white shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300">
+          <div className="relative mt-auto h-[90dvh] w-full rounded-t-2xl bg-white shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300">
             {/* Drawer Header */}
             <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5 bg-slate-50">
               <div className="flex items-center gap-2">

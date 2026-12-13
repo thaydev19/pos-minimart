@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { CartItem, PosTotals } from "../types/pos.types";
+import { PAYMENT_QR_IMAGE_URL } from "../constants/pos.constants";
 
 export const CUSTOMER_DISPLAY_CHANNEL = "lao_minimart_customer_display";
 export const STORAGE_SYNC_KEY = "lao_customer_display_sync_state";
@@ -92,7 +93,7 @@ export const DEFAULT_CUSTOMER_DISPLAY_PAYLOAD: CustomerDisplayPayload = {
   payment: {
     isOpen: false,
     method: "CASH",
-    qrPayload: "/QR.png",
+    qrPayload: PAYMENT_QR_IMAGE_URL,
     qrAmount: 0,
     cashReceived: 0,
     changeAmount: 0,
@@ -358,7 +359,7 @@ export function openPaymentOnCustomerDisplay(data: {
     payment: {
       isOpen: true,
       method: data.method,
-      qrPayload: data.qrPayload || "/QR.png",
+      qrPayload: data.qrPayload || PAYMENT_QR_IMAGE_URL,
       qrAmount: data.qrAmount,
       cashReceived: data.cashReceived,
       changeAmount: data.changeAmount,
@@ -383,7 +384,7 @@ export function updatePaymentMethodOnCustomerDisplay(
       ...activePayload.payment,
       isOpen: true,
       ...data,
-      qrPayload: data.qrPayload || activePayload.payment.qrPayload || "/QR.png",
+      qrPayload: data.qrPayload || activePayload.payment.qrPayload || PAYMENT_QR_IMAGE_URL,
     },
     lastUpdated: Date.now(),
   };
@@ -432,7 +433,7 @@ export function completePaymentOnCustomerDisplay(data: {
     payment: {
       isOpen: false,
       method: data.paymentMethod,
-      qrPayload: "/QR.png",
+      qrPayload: PAYMENT_QR_IMAGE_URL,
       qrAmount: data.paymentMethod === "QR" ? data.totalAmount : 0,
       cashReceived: data.cashReceived || 0,
       changeAmount: data.changeAmount || 0,
@@ -468,7 +469,7 @@ export function resetCustomerDisplayToIdle() {
     payment: {
       isOpen: false,
       method: "CASH",
-      qrPayload: "/QR.png",
+      qrPayload: PAYMENT_QR_IMAGE_URL,
       qrAmount: 0,
       cashReceived: 0,
       changeAmount: 0,
@@ -696,7 +697,7 @@ export function broadcastCartState(
   if (type === "PAYMENT_QR") {
     openPaymentOnCustomerDisplay({
       method: "QR",
-      qrPayload: "/QR.png",
+      qrPayload: PAYMENT_QR_IMAGE_URL,
       qrAmount: extra?.totalAmount || totals.finalTotal,
       cashReceived: 0,
       changeAmount: 0,

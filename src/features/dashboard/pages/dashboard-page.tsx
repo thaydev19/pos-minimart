@@ -139,9 +139,9 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          {/* Compact Time Range Selector for small POS screens */}
-          <div className="flex flex-wrap items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs gap-0.5">
+        <div className="flex w-full sm:w-auto items-center gap-2 shrink-0 min-w-0">
+          {/* Compact Time Range Selector (1-line horizontal scroll on phone, wrap on sm+) */}
+          <div className="flex flex-1 sm:flex-initial min-w-0 flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs gap-0.5">
             {timeRangeOptions.map((opt) => (
               <button
                 key={opt.id}
@@ -204,80 +204,80 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* 2. Primary Financial Metrics: Revenue, Cost, Gross Profit, Profit Margin */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 2. Primary Financial Metrics: Revenue, Cost, Gross Profit, Profit Margin (2x2 on Phone, 4-col on Desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
         {/* Total Revenue */}
-        <div className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500">ຍອດຂາຍລວມ (Total Revenue)</span>
-              <div className="text-xl sm:text-2xl font-black text-emerald-800 mt-1 tabular-nums">
+        <div className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-white p-3 sm:p-4 shadow-2xs min-w-0">
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block truncate">ຍອດຂາຍລວມ (Total Revenue)</span>
+              <div className="text-base sm:text-2xl font-black text-emerald-800 mt-1 tabular-nums truncate">
                 {formatLak(totalRevenue)}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <TrendingUp className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
-            <span>ຈຳນວນບິນຂາຍ:</span>
-            <span className="font-bold text-slate-700 tabular-nums">{totalOrdersCount} ບິນ</span>
+          <div className="mt-2.5 sm:mt-3 flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
+            <span className="truncate">ຈຳນວນບິນຂາຍ:</span>
+            <span className="font-bold text-slate-700 tabular-nums shrink-0">{totalOrdersCount} ບິນ</span>
           </div>
         </div>
 
         {/* Total Cost / Giá nhập */}
-        <div className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500">ຕົ້ນທຶນສິນຄ້າ (Total Cost)</span>
-              <div className="text-xl sm:text-2xl font-black text-amber-900 mt-1 tabular-nums">
+        <div className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-white p-3 sm:p-4 shadow-2xs min-w-0">
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block truncate">ຕົ້ນທຶນສິນຄ້າ (Total Cost)</span>
+              <div className="text-base sm:text-2xl font-black text-amber-900 mt-1 tabular-nums truncate">
                 {formatLak(totalCost)}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-              <Coins className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <Coins className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
-            <span>ມູນຄ່າຕົ້ນທຶນສິນຄ້າທີ່ຂາຍໄດ້</span>
+          <div className="mt-2.5 sm:mt-3 flex items-center justify-between text-[10.5px] sm:text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
+            <span className="truncate">ມູນຄ່າຕົ້ນທຶນສິນຄ້າທີ່ຂາຍໄດ້</span>
           </div>
         </div>
 
         {/* Gross Profit / Tổng lãi */}
-        <div className="flex flex-col justify-between rounded-2xl border border-indigo-200/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500">ກຳໄລຂັ້ນຕົ້ນ (Gross Profit)</span>
-              <div className="text-xl sm:text-2xl font-black text-indigo-900 mt-1 tabular-nums">
+        <div className="flex flex-col justify-between rounded-2xl border border-indigo-200/80 bg-white p-3 sm:p-4 shadow-2xs min-w-0">
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block truncate">ກຳໄລຂັ້ນຕົ້ນ (Gross Profit)</span>
+              <div className="text-base sm:text-2xl font-black text-indigo-900 mt-1 tabular-nums truncate">
                 +{formatLak(estimatedGrossProfit)}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-              <Percent className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+              <Percent className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
-            <span>ກຳໄລ = ຍອດຂາຍ - ຕົ້ນທຶນ</span>
-            <span className="font-bold text-indigo-700">+{formatLak(estimatedGrossProfit)}</span>
+          <div className="mt-2.5 sm:mt-3 flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
+            <span className="truncate">ກຳໄລ = ຍອດຂາຍ - ຕົ້ນທຶນ</span>
+            <span className="hidden sm:inline font-bold text-indigo-700 shrink-0">+{formatLak(estimatedGrossProfit)}</span>
           </div>
         </div>
 
         {/* Profit Margin % */}
-        <div className="flex flex-col justify-between rounded-2xl border border-purple-200/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500">ອັດຕາກຳໄລ (Profit Margin)</span>
-              <div className="text-xl sm:text-2xl font-black text-purple-900 mt-1 tabular-nums">
+        <div className="flex flex-col justify-between rounded-2xl border border-purple-200/80 bg-white p-3 sm:p-4 shadow-2xs min-w-0">
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block truncate">ອັດຕາກຳໄລ (Profit Margin)</span>
+              <div className="text-base sm:text-2xl font-black text-purple-900 mt-1 tabular-nums truncate">
                 +{grossProfitMarginPct}%
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
-              <ShoppingBag className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
+              <ShoppingBag className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
-            <span>ສະເລ່ຍຕໍ່ບິນ:</span>
-            <span className="font-bold text-slate-700 tabular-nums">{formatLak(averageOrderValue)}</span>
+          <div className="mt-2.5 sm:mt-3 flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] font-medium text-slate-500 pt-2 border-t border-slate-100">
+            <span className="truncate">ສະເລ່ຍຕໍ່ບິນ:</span>
+            <span className="font-bold text-slate-700 tabular-nums truncate">{formatLak(averageOrderValue)}</span>
           </div>
         </div>
       </div>
@@ -366,7 +366,67 @@ export function DashboardPage() {
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Compact Card List (< 768px) */}
+          <div className="md:hidden space-y-2">
+            {recentOrders.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400 font-semibold">
+                ຍັງບໍ່ທັນມີລາຍການບິນຂາຍໃນຊ່ວງເວລານີ້
+              </div>
+            ) : (
+              recentOrders.map((ord) => {
+                const timeFormatted = ord.createdAt
+                  ? new Date(ord.createdAt).toLocaleTimeString("lo-LA", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : "-";
+                const isCash =
+                  ord.paymentMethod.includes("Cash") || ord.paymentMethod.includes("ສົດ");
+
+                return (
+                  <div
+                    key={ord.id}
+                    onClick={() => handleRowClick(ord)}
+                    className="rounded-xl border border-zinc-200/80 bg-slate-50/40 p-3 active:bg-emerald-50/70 transition-colors cursor-pointer touch-manipulation select-none"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-black text-slate-900 text-xs truncate">
+                        {ord.orderNumber}
+                      </span>
+                      <span className="font-black text-slate-900 text-sm tabular-nums shrink-0">
+                        {formatLak(ord.total)}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 text-slate-500 font-medium min-w-0">
+                        <span>{timeFormatted}</span>
+                        <span className="text-slate-300">•</span>
+                        <span className="font-bold text-slate-700">{ord.itemsCount} ລາຍການ</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`rounded-lg px-2 py-0.5 text-[10px] font-bold border ${
+                            isCash
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-blue-50 text-blue-700 border-blue-200"
+                          }`}
+                        >
+                          {ord.paymentMethod}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">
+                          <CheckCircle2 className="h-2.5 w-2.5" />
+                          <span>{ord.status}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop & POS Table (>= 768px) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-zinc-200/80 bg-slate-50/70 text-[11px] text-slate-500 uppercase font-bold tracking-wider">

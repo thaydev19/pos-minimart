@@ -90,13 +90,13 @@ export function InventoryPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full sm:w-auto items-center gap-2">
           <HeaderRefreshButton />
 
           <button
             type="button"
             onClick={() => openStockIn()}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+            className="flex flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 sm:py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>ນຳເຂົ້າສິນຄ້າ (Stock In)</span>
@@ -123,7 +123,7 @@ export function InventoryPage() {
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer"
+            className="h-9 w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer"
           >
             <option value="all">ທຸກໝວດໝູ່ ({displayCategories.length})</option>
             {displayCategories.map((c) => (
@@ -133,12 +133,12 @@ export function InventoryPage() {
             ))}
           </select>
 
-          {/* Quick Filter Buttons */}
-          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shadow-2xs">
+          {/* Quick Filter Buttons (1-line horizontal scroll on phone) */}
+          <div className="flex w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shadow-2xs">
             <button
               type="button"
               onClick={() => setFilterStatus("all")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterStatus === "all"
                   ? "bg-white text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
@@ -149,7 +149,7 @@ export function InventoryPage() {
             <button
               type="button"
               onClick={() => setFilterStatus("low_stock")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterStatus === "low_stock"
                   ? "bg-white text-amber-700 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
@@ -160,7 +160,7 @@ export function InventoryPage() {
             <button
               type="button"
               onClick={() => setFilterStatus("near_expiry")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterStatus === "near_expiry"
                   ? "bg-white text-amber-800 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
@@ -171,7 +171,7 @@ export function InventoryPage() {
             <button
               type="button"
               onClick={() => setFilterStatus("expired")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterStatus === "expired"
                   ? "bg-white text-rose-600 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"

@@ -88,13 +88,13 @@ export function ProductsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full sm:w-auto items-center gap-2">
           <HeaderRefreshButton />
 
           <button
             type="button"
             onClick={openCreateSheet}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+            className="flex flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 sm:py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>ເພີ່ມສິນຄ້າໃໝ່</span>
@@ -173,7 +173,7 @@ export function ProductsPage() {
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-600"
+            className="h-9 w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-600"
           >
             <option value="all">ທຸກໝວດໝູ່ ({categories.length})</option>
             {categories.map((c) => (
@@ -184,11 +184,11 @@ export function ProductsPage() {
           </select>
 
           {/* Quick Filter Buttons */}
-          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shadow-2xs">
+          <div className="flex w-full sm:w-auto overflow-x-auto no-scrollbar items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shadow-2xs">
             <button
               type="button"
               onClick={() => setFilterType("all")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterType === "all"
                   ? "bg-white text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
@@ -199,7 +199,7 @@ export function ProductsPage() {
             <button
               type="button"
               onClick={() => setFilterType("weighing")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterType === "weighing"
                   ? "bg-white text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
@@ -210,7 +210,7 @@ export function ProductsPage() {
             <button
               type="button"
               onClick={() => setFilterType("low_stock")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial whitespace-nowrap rounded-lg px-2.5 py-1.5 sm:py-1 text-xs font-bold transition-all cursor-pointer ${
                 filterType === "low_stock"
                   ? "bg-white text-rose-600 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"

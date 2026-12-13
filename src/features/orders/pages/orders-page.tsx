@@ -131,22 +131,22 @@ export function OrdersPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full sm:w-auto items-center gap-2">
           {/* Main Module Tab Toggle (min-h-[48px]) */}
-          <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50 p-1.5 shadow-2xs">
+          <div className="flex flex-1 sm:flex-initial items-center rounded-2xl border border-slate-200 bg-slate-50 p-1.5 shadow-2xs min-w-0">
             <button
               type="button"
               onClick={() => {
                 triggerHapticFeedback(20);
                 setActiveTab("orders");
               }}
-              className={`flex min-h-[44px] h-11 items-center gap-2 rounded-xl px-4 text-xs sm:text-sm font-extrabold transition-all cursor-pointer active:scale-95 touch-manipulation ${
+              className={`flex flex-1 sm:flex-initial justify-center min-h-[44px] h-11 items-center gap-1.5 sm:gap-2 rounded-xl px-2.5 sm:px-4 text-xs sm:text-sm font-extrabold transition-all cursor-pointer active:scale-95 touch-manipulation whitespace-nowrap ${
                 activeTab === "orders"
                   ? "bg-white text-emerald-800 shadow-sm border border-slate-200/60"
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              <Receipt className="h-4 w-4" />
+              <Receipt className="h-4 w-4 shrink-0" />
               <span>ປະຫວັດບິນ ({orders.length})</span>
             </button>
 
@@ -156,13 +156,13 @@ export function OrdersPage() {
                 triggerHapticFeedback(20);
                 setActiveTab("shifts");
               }}
-              className={`flex min-h-[44px] h-11 items-center gap-2 rounded-xl px-4 text-xs sm:text-sm font-extrabold transition-all cursor-pointer active:scale-95 touch-manipulation ${
+              className={`flex flex-1 sm:flex-initial justify-center min-h-[44px] h-11 items-center gap-1.5 sm:gap-2 rounded-xl px-2.5 sm:px-4 text-xs sm:text-sm font-extrabold transition-all cursor-pointer active:scale-95 touch-manipulation whitespace-nowrap ${
                 activeTab === "shifts"
                   ? "bg-white text-emerald-800 shadow-sm border border-slate-200/60"
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              <Clock className="h-4 w-4" />
+              <Clock className="h-4 w-4 shrink-0" />
               <span>ກະຂາຍເຄື່ອງ</span>
             </button>
           </div>
@@ -183,7 +183,7 @@ export function OrdersPage() {
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-zinc-200/80 shadow-2xs select-none touch-manipulation">
             {/* Row/Group 1: Search Input + Payment & Status Filters */}
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-0">
-              <div className="relative flex-1 min-w-[180px]">
+              <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[180px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <input
                   type="text"
@@ -197,7 +197,7 @@ export function OrdersPage() {
               <select
                 value={filters.paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as any)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shrink-0"
+                className="h-10 flex-1 sm:flex-initial rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shrink-0"
               >
                 <option value="all">ທຸກຊ່ອງທາງ</option>
                 <option value="cash">ເງິນສົດ</option>
@@ -207,7 +207,7 @@ export function OrdersPage() {
               <select
                 value={filters.status}
                 onChange={(e) => setStatus(e.target.value as any)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shrink-0"
+                className="h-10 flex-1 sm:flex-initial rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 cursor-pointer shrink-0"
               >
                 <option value="all">ທຸກສະຖານະ</option>
                 <option value="completed">ສຳເລັດ</option>
@@ -215,8 +215,8 @@ export function OrdersPage() {
               </select>
             </div>
 
-            {/* Row/Group 2: Date Range Chips + Inline Date Picker */}
-            <div className="flex flex-wrap items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-2xs gap-0.5 shrink-0">
+            {/* Row/Group 2: Date Range Chips + Inline Date Picker (1-line horizontal scroll on phone) */}
+            <div className="flex w-full xl:w-auto flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-2xs gap-0.5 shrink-0">
               {(["today", "yesterday", "week", "month", "all"] as const).map((r) => {
                 const labelMap = {
                   today: "ມື້ນີ້",

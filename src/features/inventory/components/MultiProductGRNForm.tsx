@@ -153,7 +153,10 @@ function MultiProductGRNFormContent() {
     const usePack = preferredMode ? preferredMode === "pack" && hasPack : hasPack;
     const selectedUnitName = usePack && packUnit ? packUnit.unit_name : product.base_unit;
     const conversionRate = usePack && packUnit ? packUnit.conversion_rate : 1;
-    const initialUnitCostLak = (product.latest_cost_price || 0) * conversionRate;
+    const initialUnitCostLak =
+      usePack && packUnit?.cost_price && packUnit.cost_price > 0
+        ? packUnit.cost_price
+        : (product.latest_cost_price || 0) * conversionRate;
 
     setGrnItems((prev) => {
       const existingIndex = prev.findIndex((i) => i.product_id === product.id);
@@ -574,10 +577,10 @@ function MultiProductGRNFormContent() {
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 select-none p-2 sm:p-4 lg:p-6"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 select-none p-0 sm:p-4 lg:p-6"
     >
-      {/* FOCUSED MODAL CONTAINER: Fixed Height (h-[88vh] min-h-[560px] max-h-[88vh]) - 100% Stable */}
-      <div className="relative w-full max-w-5xl h-[88vh] min-h-[560px] max-h-[88vh] rounded-2xl bg-slate-50 flex flex-col overflow-hidden border border-slate-200 shadow-xl">
+      {/* FOCUSED MODAL CONTAINER: Bottom sheet on phone (< 640px), Fixed Height on sm+ */}
+      <div className="relative w-full max-w-5xl h-[94dvh] sm:h-[88vh] sm:min-h-[560px] max-h-[94dvh] sm:max-h-[88vh] rounded-t-2xl sm:rounded-2xl bg-slate-50 flex flex-col overflow-hidden border border-slate-200 shadow-xl">
         {/* ================================================================= */}
         {/* HEADER BAR: Crisp Modern Retail Topbar                            */}
         {/* ================================================================= */}
@@ -610,7 +613,7 @@ function MultiProductGRNFormContent() {
         {/* ================================================================= */}
         {/* MAIN BODY: Form Stack                                             */}
         {/* ================================================================= */}
-        <div className="w-full px-4 sm:px-6 py-3.5 flex-1 flex flex-col min-h-0 space-y-3 overflow-hidden">
+        <div className="w-full px-3 sm:px-6 py-3 sm:py-3.5 flex-1 flex flex-col min-h-0 space-y-3 overflow-y-auto sm:overflow-hidden">
           {/* --------------------------------------------------------------- */}
           {/* TẦNG 1: Thông tin phiếu nhập (3 ô: Số phiếu, Nhà cung cấp, Ghi chú)*/}
           {/* --------------------------------------------------------------- */}
@@ -845,7 +848,7 @@ function MultiProductGRNFormContent() {
             </div>
 
             {/* Scrollable Table Area inside Card */}
-            <div className="flex-1 overflow-y-auto min-h-0 rounded-b-2xl">
+            <div className="sm:flex-1 sm:overflow-y-auto min-h-[220px] sm:min-h-0 rounded-b-2xl">
               {/* Empty State */}
               {grnItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full min-h-[220px] py-16 text-center bg-white">

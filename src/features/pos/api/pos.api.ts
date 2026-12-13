@@ -30,6 +30,38 @@ const DEFAULT_CATEGORY_ALL: LocalCategory = {
   sort_order: 0,
 };
 
+async function fetchAllActiveProductsFromSupabase(): Promise<{
+  data: any[];
+  error: any;
+}> {
+  const PAGE_SIZE = 1000;
+  const allRows: any[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("*, product_units(*), product_batches(*)")
+      .eq("is_active", true)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      return { data: allRows, error };
+    }
+
+    const batch = data || [];
+    allRows.push(...batch);
+
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return { data: allRows, error: null };
+}
+
 export const posApi = {
   /**
    * Fast offline catalog resolver directly from Dexie IndexedDB
@@ -79,9 +111,9 @@ export const posApi = {
     }
 
     try {
-      // 1. Attempt fetching live catalog from Supabase with 3.5s timeout
+      // 1. Attempt fetching live catalog from Supabase with 6s timeout & pagination (>1000 rows)
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Supabase catalog timeout")), 3500)
+        setTimeout(() => reject(new Error("Supabase catalog timeout")), 6000)
       );
 
       const [categoriesRes, productsRes] = await Promise.race([
@@ -90,10 +122,7 @@ export const posApi = {
             .from("categories")
             .select("*")
             .order("sort_order", { ascending: true }),
-          supabase
-            .from("products")
-            .select("*, product_units(*), product_batches(*)")
-            .eq("is_active", true),
+          fetchAllActiveProductsFromSupabase(),
         ]),
         timeoutPromise,
       ]);

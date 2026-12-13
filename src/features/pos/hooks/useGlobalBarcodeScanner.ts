@@ -9,11 +9,10 @@
 import { useEffect, useRef } from "react";
 import {
   normalizeBarcodeInput,
-  parseBarcodeMultiplier,
   getHardwareBarcodeChar,
 } from "@/utils/normalizeBarcodeInput";
-import { parseEan13ScaleBarcode } from "@/utils/ean13Parser";
 import { usePosStore } from "../stores/pos.store";
+import { matchCatalogBarcode } from "../utils/pos.util";
 
 /**
  * Native Web Audio synthesizer for instant POS hardware sound feedback
@@ -96,6 +95,9 @@ interface UseGlobalBarcodeScannerProps {
   enabled?: boolean;
 }
 
+const BURST_MAX_GAP_MS = 100;
+const ENTER_MAX_GAP_MS = 250;
+
 export function useGlobalBarcodeScanner({
   onScanSuccess,
   onScanError,
@@ -105,52 +107,28 @@ export function useGlobalBarcodeScanner({
 
   const bufferRef = useRef<string>("");
   const lastKeyTimeRef = useRef<number>(0);
+  const onScanSuccessRef = useRef(onScanSuccess);
+  const onScanErrorRef = useRef(onScanError);
+
+  useEffect(() => {
+    onScanSuccessRef.current = onScanSuccess;
+    onScanErrorRef.current = onScanError;
+  }, [onScanSuccess, onScanError]);
 
   const processScannedBarcode = (rawInput: string) => {
     const trimmed = rawInput.trim();
     if (!trimmed || trimmed.length < 2) return;
 
-    // 1. Multiplier syntax support: e.g. "6*8850029100018"
-    const { quantity, barcode: cleanedBarcode } = parseBarcodeMultiplier(trimmed);
-    const normalizedBarcode = normalizeBarcodeInput(cleanedBarcode);
-
     const currentProducts = usePosStore.getState().products;
+    const result = matchCatalogBarcode(currentProducts, trimmed);
 
-    // 2. Fresh / Weighing scale EAN-13 barcode: Prefix 20-29
-    const scaleInfo = parseEan13ScaleBarcode(normalizedBarcode);
-    if (scaleInfo.isScaleBarcode) {
-      const matchedScaleProd = currentProducts.find(
-        (p) => p.is_weighing && (p.barcode === scaleInfo.itemPlu || p.barcode.endsWith(scaleInfo.itemPlu))
-      );
-
-      if (matchedScaleProd) {
-        if (scaleInfo.weightKg) {
-          addToCart(matchedScaleProd, undefined, scaleInfo.weightKg);
-        } else if (scaleInfo.priceLak) {
-          const calculatedQty = scaleInfo.priceLak / matchedScaleProd.selling_price;
-          addToCart(matchedScaleProd, undefined, parseFloat(calculatedQty.toFixed(3)), scaleInfo.priceLak);
-        }
-        PosAudioBeep.playSuccess();
-        onScanSuccess?.(matchedScaleProd.name_lo, scaleInfo.weightKg || 1);
-        return;
-      }
-    }
-
-    // 3. Regular barcode lookup in Catalog (primary barcode or secondary packaging unit barcodes)
-    const matchedProduct = currentProducts.find((p) => {
-      if (p.barcode === normalizedBarcode) return true;
-      return p.units && p.units.some((u) => u.barcode === normalizedBarcode);
-    });
-
-    if (matchedProduct) {
-      const matchedUnit = matchedProduct.units?.find((u) => u.barcode === normalizedBarcode);
-      addToCart(matchedProduct, matchedUnit, quantity);
+    if (result.matched) {
+      addToCart(result.product, result.unit, result.quantity, result.customPrice);
       PosAudioBeep.playSuccess();
-      onScanSuccess?.(matchedProduct.name_lo, quantity);
+      onScanSuccessRef.current?.(result.product.name_lo, result.displayQty);
     } else {
-      // Barcode not found in inventory
       PosAudioBeep.playError();
-      onScanError?.(normalizedBarcode);
+      onScanErrorRef.current?.(result.normalizedBarcode);
     }
   };
 
@@ -161,19 +139,22 @@ export function useGlobalBarcodeScanner({
       const activeEl = document.activeElement as HTMLElement | null;
 
       // Check if user is actively typing in a modal or non-POS input
-      // If activeElement is an input inside a modal/dialog (role="dialog" or has [data-modal]), ignore
       const isInsideModal = Boolean(activeEl?.closest('[role="dialog"]') || activeEl?.closest(".modal-container"));
       if (isInsideModal) {
-        // Cashier is interacting with a dialog (e.g. setting price, typing notes)
+        bufferRef.current = "";
         return;
       }
 
+      const isScannerInput = activeEl?.getAttribute("data-scanner-input") === "true";
+
       // If typing in another normal input that is NOT the main POS search, ignore
       const isOtherInput =
-        activeEl &&
-        (activeEl.tagName === "TEXTAREA" ||
-          activeEl.isContentEditable ||
-          (activeEl.tagName === "INPUT" && activeEl.getAttribute("data-scanner-input") !== "true"));
+        Boolean(activeEl) &&
+        !isScannerInput &&
+        (activeEl!.tagName === "TEXTAREA" ||
+          activeEl!.tagName === "SELECT" ||
+          activeEl!.isContentEditable ||
+          activeEl!.tagName === "INPUT");
 
       const currentTime = performance.now();
       const timeDiff = currentTime - lastKeyTimeRef.current;
@@ -181,12 +162,13 @@ export function useGlobalBarcodeScanner({
 
       // Handle Enter (Hardware barcode gun end burst character)
       if (e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") {
-        if (bufferRef.current.length >= 2) {
+        const minBurstLen = isScannerInput ? 3 : 2;
+        if (bufferRef.current.length >= minBurstLen && timeDiff <= ENTER_MAX_GAP_MS) {
           e.preventDefault();
           e.stopPropagation();
           const clean = normalizeBarcodeInput(bufferRef.current);
-          processScannedBarcode(clean);
           bufferRef.current = "";
+          processScannedBarcode(clean);
           return;
         }
         bufferRef.current = "";
@@ -204,17 +186,11 @@ export function useGlobalBarcodeScanner({
         return;
       }
 
-      // Hardware Barcode Scanner burst detection: interval between keystrokes < 55ms (supports wireless 2.4G / Bluetooth)
-      if (timeDiff < 55) {
+      if (timeDiff > BURST_MAX_GAP_MS) {
+        // Start a fresh scan burst only outside non-scanner inputs
+        bufferRef.current = !isOtherInput ? char : "";
+      } else if (bufferRef.current.length > 0 || !isOtherInput) {
         bufferRef.current += char;
-      } else if (!isOtherInput) {
-        // Start new scan burst if outside input fields
-        bufferRef.current = char;
-      }
-
-      // Safety reset: if delay > 100ms and buffer has more than 1 char, it was slow human typing -> clear buffer
-      if (timeDiff > 100 && bufferRef.current.length > 1) {
-        bufferRef.current = "";
       }
     };
 

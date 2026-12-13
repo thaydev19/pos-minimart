@@ -23,6 +23,7 @@ import {
 } from "../utils/inventory.util";
 import { LOW_STOCK_THRESHOLD } from "../constants/inventory.constants";
 import { usePosStore } from "@/features/pos/stores/pos.store";
+import { getUnitCostBridgeMap } from "@/features/products/api/products.api";
 
 export const inventoryApi = {
   /**
@@ -136,14 +137,19 @@ export const inventoryApi = {
           has_near_expiry,
           has_expired,
           is_low_stock,
-          units: (raw.product_units || []).map((u: any) => ({
-            id: u.id,
-            unit_name: u.unit_name,
-            conversion_rate: Number(u.conversion_rate) || 1,
-            selling_price: Number(u.selling_price) || 0,
-            barcode: u.barcode,
-            is_base_unit: Boolean(u.is_base_unit),
-          })),
+          units: (raw.product_units || []).map((u: any) => {
+            const convRate = Number(u.conversion_rate) || 1;
+            const bridgeCost = getUnitCostBridgeMap()[`${raw.id}:${convRate}`];
+            return {
+              id: u.id,
+              unit_name: u.unit_name,
+              conversion_rate: convRate,
+              selling_price: Number(u.selling_price) || 0,
+              cost_price: Number(u.cost_price) || bridgeCost || 0,
+              barcode: u.barcode,
+              is_base_unit: Boolean(u.is_base_unit),
+            };
+          }),
         };
       });
 

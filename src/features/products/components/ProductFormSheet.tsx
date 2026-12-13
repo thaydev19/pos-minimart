@@ -91,6 +91,7 @@ function getInitialProductFormData(
         unit_name: u.unit_name,
         conversion_rate: u.conversion_rate,
         selling_price: u.selling_price,
+        cost_price: u.cost_price,
         barcode: u.barcode,
         is_base_unit: u.is_base_unit,
       })),
@@ -158,7 +159,25 @@ export function ProductFormContent({
   const [hasPackUnit, setHasPackUnit] = useState<boolean>(Boolean(existingPackUnit));
   const [packUnitName, setPackUnitName] = useState<string>(existingPackUnit?.unit_name || "ແພັກ");
   const [packMultiplier, setPackMultiplier] = useState<number>(existingPackUnit?.conversion_rate || 0);
-  const [packCost, setPackCost] = useState<number>(0);
+  const [packCost, setPackCost] = useState<number>(() => {
+    if (existingPackUnit?.cost_price !== undefined && existingPackUnit.cost_price !== null) {
+      return existingPackUnit.cost_price;
+    }
+    if (
+      existingPackUnit &&
+      existingPackUnit.conversion_rate > 0 &&
+      (product?.cost_price || 0) > 0
+    ) {
+      return Math.round((product?.cost_price || 0) * existingPackUnit.conversion_rate);
+    }
+    return 0;
+  });
+  const [isBaseCostManual, setIsBaseCostManual] = useState<boolean>(() =>
+    Boolean(product && (product.cost_price || 0) > 0)
+  );
+  const [isPackCostManual, setIsPackCostManual] = useState<boolean>(() =>
+    Boolean(product && existingPackUnit)
+  );
   const [packSellingPrice, setPackSellingPrice] = useState<number>(existingPackUnit?.selling_price || 0);
   const [packBarcode, setPackBarcode] = useState<string>(existingPackUnit?.barcode || "");
   const [cameraScanTarget, setCameraScanTarget] = useState<"base" | "pack" | null>(null);
@@ -310,12 +329,20 @@ export function ProductFormContent({
     const resolvedBarcode =
       formData.barcode.trim() || generateInternalBarcode(formData.is_weighing);
 
+    const resolvedBaseCost =
+      formData.cost_price > 0
+        ? formData.cost_price
+        : hasPackUnit && packMultiplier > 1 && packCost > 0
+        ? Math.round(packCost / packMultiplier)
+        : 0;
+
     // 2. Prepare units list
     const baseUnitObj: ProductUnitFormData = {
       id: "base-unit-synced",
       unit_name: formData.base_unit.trim() || "ອັນ",
       conversion_rate: 1,
       selling_price: formData.selling_price,
+      cost_price: resolvedBaseCost,
       barcode: resolvedBarcode,
       is_base_unit: true,
     };
@@ -327,6 +354,7 @@ export function ProductFormContent({
         unit_name: packUnitName.trim() || "ແພັກ",
         conversion_rate: packMultiplier,
         selling_price: Math.max(0, packSellingPrice),
+        cost_price: Math.max(0, packCost),
         barcode: packBarcode.trim() || `${resolvedBarcode}-P${packMultiplier}`,
         is_base_unit: false,
       });
@@ -357,6 +385,7 @@ export function ProductFormContent({
 
     const payload: ProductFormData = {
       ...formData,
+      cost_price: resolvedBaseCost,
       name_lo: formData.name_lo.trim(),
       name_en: formData.name_en?.trim() || undefined,
       category_id: formData.category_id || undefined,
@@ -440,7 +469,7 @@ export function ProductFormContent({
         </div>
 
         {/* 2. Scrollable Body: Strictly vertical touch scroll locked */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y overscroll-x-none px-6 py-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y overscroll-x-none px-3.5 sm:px-6 py-4 sm:py-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
             {/* ========================================================= */}
             {/* LEFT COLUMN: General Info, Image & Settings (5 cols)      */}
@@ -772,7 +801,13 @@ export function ProductFormContent({
                     <KipCurrencyInput
                       value={formData.cost_price || 0}
                       onValueChange={(val) => {
+                        setIsBaseCostManual(true);
                         setFormData((p) => ({ ...p, cost_price: val }));
+                        if (val > 0 && hasPackUnit && packMultiplier > 0 && !isPackCostManual) {
+                          setPackCost(val * packMultiplier);
+                        } else if (val === 0 && packCost > 0) {
+                          setIsPackCostManual(true);
+                        }
                       }}
                       placeholder="0"
                       className="h-9 text-xs font-semibold text-slate-800 bg-white"
@@ -898,7 +933,13 @@ export function ProductFormContent({
                       <input
                         type="checkbox"
                         checked={hasPackUnit}
-                        onChange={(e) => setHasPackUnit(e.target.checked)}
+                        onChange={(e) => {
+                          const enabled = e.target.checked;
+                          setHasPackUnit(enabled);
+                          if (enabled && formData.cost_price > 0 && packMultiplier > 0 && !isPackCostManual) {
+                            setPackCost(formData.cost_price * packMultiplier);
+                          }
+                        }}
                         className="sr-only peer"
                       />
                       <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
@@ -929,6 +970,16 @@ export function ProductFormContent({
                           onChange={(e) => {
                             const val = parseInt(e.target.value, 10) || 0;
                             setPackMultiplier(val);
+                            if (val > 0) {
+                              if (!isPackCostManual && formData.cost_price > 0) {
+                                setPackCost(formData.cost_price * val);
+                              } else if (!isBaseCostManual && packCost > 0) {
+                                setFormData((p) => ({
+                                  ...p,
+                                  cost_price: Math.round(packCost / val),
+                                }));
+                              }
+                            }
                           }}
                           placeholder="ຈຳນວນ"
                           className="h-8.5 w-24 rounded-lg border border-slate-200 bg-white px-2 text-center text-xs font-black text-emerald-800 outline-none focus:border-emerald-600 tabular-nums placeholder:text-slate-400"
@@ -940,14 +991,25 @@ export function ProductFormContent({
 
                       {/* 2 Ô Nằm Ngang: Giá mua 1 Pack & Giá bán 1 Pack (Nhập hoàn toàn tự do) */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {/* 1. Pack Cost Price: Hoàn toàn tự do nhập bất kỳ số nào */}
+                        {/* 1. Pack Cost Price: Điền ban đầu nếu giá lẻ chưa nhập; xóa không làm đổi giá lẻ */}
                         <div>
                           <label className="text-[11px] font-bold text-slate-700 block mb-1">
                             ຕົ້ນທຶນຊື້ 1 {packUnitName || "ແພັກ"} (₭)
                           </label>
                           <KipCurrencyInput
                             value={packCost}
-                            onValueChange={(val) => setPackCost(val)}
+                            onValueChange={(val) => {
+                              setIsPackCostManual(true);
+                              setPackCost(val);
+                              if (val > 0 && !isBaseCostManual && packMultiplier > 0) {
+                                setFormData((p) => ({
+                                  ...p,
+                                  cost_price: Math.round(val / packMultiplier),
+                                }));
+                              } else if (val === 0 && formData.cost_price > 0) {
+                                setIsBaseCostManual(true);
+                              }
+                            }}
                             placeholder="0"
                             className="h-8.5 text-xs font-bold text-slate-800 bg-white"
                           />
@@ -1198,9 +1260,9 @@ export function ProductFormSheet(props?: ProductFormSheetProps) {
   const sheetInstanceKey = product ? `edit-${product.id}` : "create-new-product";
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 touch-pan-y overscroll-x-none">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/55 touch-pan-y overscroll-x-none">
       <div
-        className="relative flex flex-col w-full max-w-5xl xl:max-w-6xl h-[88vh] max-h-[88vh] min-h-[560px] bg-white rounded-2xl border border-zinc-200/90 shadow-xl overflow-hidden overscroll-x-none"
+        className="relative flex flex-col w-full max-w-5xl xl:max-w-6xl h-[94dvh] sm:h-[88vh] max-h-[94dvh] sm:max-h-[88vh] sm:min-h-[560px] bg-white rounded-t-2xl sm:rounded-2xl border border-zinc-200/90 shadow-xl overflow-hidden overscroll-x-none"
         role="dialog"
         aria-modal="true"
       >

@@ -24,6 +24,7 @@ import { formatLak } from "@/utils/formatLakCurrency";
 import { ProductThumbnail } from "@/features/pos/components/ProductThumbnail";
 import { useInventoryStore } from "@/features/inventory/stores/inventory.store";
 import { useVirtualTableWindow } from "@/hooks/useVirtualTableWindow";
+import { useProgressiveRows } from "@/hooks/useProgressiveRows";
 
 const ROW_HEIGHT = 66;
 
@@ -40,6 +41,208 @@ interface ProductTableRowProps {
   onDelete: (prod: ProductListItem) => void;
 }
 
+function getProductExpiryInfo(prod: ProductListItem, todayStartMs: number): {
+  status: "expired" | "near_expiry" | null;
+  minDaysRemaining: number;
+} {
+  let minDaysRemaining = Infinity;
+
+  if (prod.is_perishable && prod.batches && prod.batches.length > 0) {
+    for (const b of prod.batches) {
+      if (b.quantity_on_hand <= 0 || !b.expiry_date) continue;
+      const targetTime = new Date(b.expiry_date).getTime();
+      const diffDays = Math.ceil((targetTime - todayStartMs) / 86400000);
+      if (diffDays < minDaysRemaining) {
+        minDaysRemaining = diffDays;
+      }
+    }
+
+    if (minDaysRemaining <= 0 && minDaysRemaining !== Infinity) {
+      return { status: "expired", minDaysRemaining };
+    }
+    if (
+      minDaysRemaining <= (prod.warning_days_before_expiry || 15) &&
+      minDaysRemaining !== Infinity
+    ) {
+      return { status: "near_expiry", minDaysRemaining };
+    }
+  }
+
+  return { status: null, minDaysRemaining };
+}
+
+const MobileProductCard = memo(function MobileProductCard({
+  prod,
+  todayStartMs,
+  isSubmitting,
+  onToggleActive,
+  onDelete,
+}: ProductTableRowProps) {
+  const secondaryUnits = prod.units?.filter((u) => !u.is_base_unit) || [];
+  const packUnit = secondaryUnits.find((u) => u.conversion_rate > 1);
+  const { status: actualExpiryStatus, minDaysRemaining } = getProductExpiryInfo(
+    prod,
+    todayStartMs
+  );
+
+  return (
+    <div
+      className={`rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs space-y-2.5 ${
+        prod.is_active ? "" : "opacity-75 bg-slate-50/40"
+      }`}
+    >
+      {/* Row 1: Thumbnail + Name + Price */}
+      <div className="flex items-start gap-2.5">
+        <ProductThumbnail
+          src={prod.image_url}
+          alt={prod.name_lo}
+          className="h-11 w-11 rounded-xl shrink-0 border border-slate-200/80 overflow-hidden"
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-extrabold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2">
+                {prod.name_lo}
+              </div>
+              <div className="font-mono text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                {prod.barcode}
+                {prod.category_name ? ` • ${prod.category_name}` : ""}
+              </div>
+            </div>
+
+            <div className="text-right shrink-0">
+              <div className="font-black text-emerald-700 text-sm tabular-nums">
+                {formatLak(prod.selling_price)}
+                <span className="text-[10px] font-semibold text-slate-400">
+                  /{prod.base_unit}
+                </span>
+              </div>
+              {packUnit && (
+                <div className="text-[10.5px] font-bold text-indigo-700 tabular-nums mt-0.5">
+                  {packUnit.unit_name} x{packUnit.conversion_rate}:{" "}
+                  {formatLak(packUnit.selling_price)}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Status / Weighing / Expiry Chips */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            {!prod.is_active && (
+              <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[9.5px] font-bold text-slate-600">
+                ປິດຂາຍ
+              </span>
+            )}
+            {prod.is_weighing && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-800">
+                <Scale className="h-2.5 w-2.5" />
+                <span>ຊັ່ງກິໂລ</span>
+              </span>
+            )}
+            {actualExpiryStatus === "expired" && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-rose-100 border border-rose-300 px-1.5 py-0.5 text-[9.5px] font-extrabold text-rose-800">
+                <Clock className="h-2.5 w-2.5 text-rose-700" />
+                <span>ໝົດອາຍຸແລ້ວ</span>
+              </span>
+            )}
+            {actualExpiryStatus === "near_expiry" && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-800">
+                <AlertTriangle className="h-2.5 w-2.5 text-amber-700" />
+                <span>ອີກ {minDaysRemaining} ວັນ</span>
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Stock Pill + Action Buttons */}
+      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+        <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => useInventoryStore.getState().openBatchDetail(prod as any)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold tabular-nums cursor-pointer"
+          >
+            <span
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                prod.total_stock <= 0
+                  ? "bg-rose-500"
+                  : prod.total_stock <= 10
+                  ? "bg-amber-500"
+                  : "bg-emerald-500"
+              }`}
+            />
+            <span
+              className={
+                prod.total_stock <= 0
+                  ? "text-rose-700"
+                  : prod.total_stock <= 10
+                  ? "text-amber-800"
+                  : "text-slate-800"
+              }
+            >
+              {prod.total_stock} {prod.base_unit}
+            </span>
+          </button>
+          <span className="h-4 w-px bg-slate-200 shrink-0" />
+          <button
+            type="button"
+            onClick={() => useInventoryStore.getState().openStockIn(prod.id)}
+            className="flex h-8 w-8 items-center justify-center text-emerald-600 active:bg-emerald-100 cursor-pointer"
+            title="ນຳເຂົ້າສະຕັອກດ່ວນ"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => useInventoryStore.getState().openAdjustmentForProduct(prod.id)}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 active:bg-emerald-50 cursor-pointer"
+            title="ກວດນັບ / ປັບຍອດສະຕັອກ"
+          >
+            <ClipboardList className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => useProductStore.getState().openEditSheet(prod)}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 active:bg-emerald-50 cursor-pointer"
+            title="ແກ້ໄຂສິນຄ້າ"
+          >
+            <Edit3 className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleActive(prod.id, !prod.is_active)}
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border cursor-pointer ${
+              prod.is_active
+                ? "border-slate-200 bg-white text-slate-400 active:bg-amber-50"
+                : "border-emerald-200 bg-emerald-50 text-emerald-700"
+            }`}
+            title={prod.is_active ? "ປິດການຂາຍຊົ່ວຄາວ" : "ເປີດການຂາຍຄືນ"}
+          >
+            <Power className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onDelete(prod)}
+            disabled={isSubmitting}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 active:bg-rose-50 active:text-rose-600 cursor-pointer disabled:opacity-50"
+            title="ລຶບສິນຄ້າ"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 const ProductTableRow = memo(function ProductTableRow({
   prod,
   todayStartMs,
@@ -55,28 +258,10 @@ const ProductTableRow = memo(function ProductTableRow({
       ? Math.round((margin / prod.selling_price) * 100)
       : 0;
 
-  let actualExpiryStatus: "expired" | "near_expiry" | null = null;
-  let minDaysRemaining = Infinity;
-
-  if (prod.is_perishable && prod.batches && prod.batches.length > 0) {
-    for (const b of prod.batches) {
-      if (b.quantity_on_hand <= 0 || !b.expiry_date) continue;
-      const targetTime = new Date(b.expiry_date).getTime();
-      const diffDays = Math.ceil((targetTime - todayStartMs) / 86400000);
-      if (diffDays < minDaysRemaining) {
-        minDaysRemaining = diffDays;
-      }
-    }
-
-    if (minDaysRemaining <= 0 && minDaysRemaining !== Infinity) {
-      actualExpiryStatus = "expired";
-    } else if (
-      minDaysRemaining <= (prod.warning_days_before_expiry || 15) &&
-      minDaysRemaining !== Infinity
-    ) {
-      actualExpiryStatus = "near_expiry";
-    }
-  }
+  const { status: actualExpiryStatus, minDaysRemaining } = getProductExpiryInfo(
+    prod,
+    todayStartMs
+  );
 
   return (
     <tr
@@ -332,6 +517,15 @@ export const ProductTable = memo(function ProductTable({
     () => products.slice(startIndex, endIndex),
     [products, startIndex, endIndex]
   );
+  const {
+    visibleCount: mobileVisibleCount,
+    hasMore: mobileHasMore,
+    sentinelRef: mobileSentinelRef,
+  } = useProgressiveRows(products.length, 30, "400px");
+  const mobileVisibleProducts = useMemo(
+    () => products.slice(0, mobileVisibleCount),
+    [products, mobileVisibleCount]
+  );
 
   const handleDelete = useCallback(
     async (prod: ProductListItem) => {
@@ -439,48 +633,66 @@ export const ProductTable = memo(function ProductTable({
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-200/80 bg-white overflow-hidden">
-      <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
-        <table className="w-full min-w-[920px] lg:min-w-0 lg:table-fixed text-left text-xs">
-          <thead>
-            <tr className="border-b border-zinc-200/80 bg-slate-50/80 text-[11px] text-slate-500 font-bold uppercase tracking-wider">
-              <th className="py-2.5 px-2.5 lg:w-[20%]">ສິນຄ້າ</th>
-              <th className="py-2.5 px-1.5 lg:w-[10%] whitespace-nowrap">ບາໂຄດ / SKU</th>
-              <th className="py-2.5 px-1.5 lg:w-[9%] whitespace-nowrap">ໝວດໝູ່</th>
-              <th className="py-2.5 px-1.5 lg:w-[8%] whitespace-nowrap">ຫົວໜ່ວຍຂາຍ</th>
-              <th className="py-2.5 px-1.5 lg:w-[11%] text-right whitespace-nowrap">ລາຄາຂາຍ</th>
-              <th className="py-2.5 px-1.5 lg:w-[10%] text-right whitespace-nowrap">ຕົ້ນທຶນ & ກຳໄລ</th>
-              <th className="py-2.5 px-1.5 lg:w-[11%] text-center whitespace-nowrap">ສະຕັອກຄົງເຫຼືອ</th>
-              <th className="py-2.5 px-1.5 lg:w-[7%] text-center whitespace-nowrap">ສະຖານະ</th>
-              <th className="py-2.5 px-1.5 lg:w-[14%] text-center whitespace-nowrap">ຈັດການ</th>
-            </tr>
-          </thead>
-
-          <tbody ref={tbodyRef} className="divide-y divide-zinc-100">
-            {topSpacerHeight > 0 && (
-              <tr aria-hidden="true">
-                <td colSpan={9} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
-              </tr>
-            )}
-            {visibleProducts.map((prod) => (
-              <ProductTableRow
-                key={prod.id}
-                prod={prod}
-                todayStartMs={todayStartMs}
-                isSubmitting={isSubmitting}
-                onToggleActive={toggleProductActive}
-                onDelete={handleDelete}
-              />
-            ))}
-            {bottomSpacerHeight > 0 && (
-              <tr aria-hidden="true">
-                <td colSpan={9} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
-              </tr>
-            )}
-          </tbody>
-        </table>
+    <>
+      {/* 1. Mobile Product Card List (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {mobileVisibleProducts.map((prod) => (
+          <MobileProductCard
+            key={prod.id}
+            prod={prod}
+            todayStartMs={todayStartMs}
+            isSubmitting={isSubmitting}
+            onToggleActive={toggleProductActive}
+            onDelete={handleDelete}
+          />
+        ))}
+        {mobileHasMore && <div ref={mobileSentinelRef} className="h-6 w-full" />}
       </div>
-    </div>
+
+      {/* 2. Desktop & POS Table (>= 768px - 100% Original) */}
+      <div className="hidden md:block rounded-2xl border border-zinc-200/80 bg-white overflow-hidden">
+        <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
+          <table className="w-full min-w-[920px] lg:min-w-0 lg:table-fixed text-left text-xs">
+            <thead>
+              <tr className="border-b border-zinc-200/80 bg-slate-50/80 text-[11px] text-slate-500 font-bold uppercase tracking-wider">
+                <th className="py-2.5 px-2.5 lg:w-[20%]">ສິນຄ້າ</th>
+                <th className="py-2.5 px-1.5 lg:w-[10%] whitespace-nowrap">ບາໂຄດ / SKU</th>
+                <th className="py-2.5 px-1.5 lg:w-[9%] whitespace-nowrap">ໝວດໝູ່</th>
+                <th className="py-2.5 px-1.5 lg:w-[8%] whitespace-nowrap">ຫົວໜ່ວຍຂາຍ</th>
+                <th className="py-2.5 px-1.5 lg:w-[11%] text-right whitespace-nowrap">ລາຄາຂາຍ</th>
+                <th className="py-2.5 px-1.5 lg:w-[10%] text-right whitespace-nowrap">ຕົ້ນທຶນ & ກຳໄລ</th>
+                <th className="py-2.5 px-1.5 lg:w-[11%] text-center whitespace-nowrap">ສະຕັອກຄົງເຫຼືອ</th>
+                <th className="py-2.5 px-1.5 lg:w-[7%] text-center whitespace-nowrap">ສະຖານະ</th>
+                <th className="py-2.5 px-1.5 lg:w-[14%] text-center whitespace-nowrap">ຈັດການ</th>
+              </tr>
+            </thead>
+
+            <tbody ref={tbodyRef} className="divide-y divide-zinc-100">
+              {topSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={9} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleProducts.map((prod) => (
+                <ProductTableRow
+                  key={prod.id}
+                  prod={prod}
+                  todayStartMs={todayStartMs}
+                  isSubmitting={isSubmitting}
+                  onToggleActive={toggleProductActive}
+                  onDelete={handleDelete}
+                />
+              ))}
+              {bottomSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={9} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 });
 

@@ -32,7 +32,7 @@ import { ThermalPrinterAdapter, ReceiptData } from "@/utils/printer.adapter";
 import { HardwareService } from "../services/hardware.service";
 import { TouchNumpad } from "./TouchNumpad";
 import { triggerHapticFeedback } from "@/utils/haptics";
-import { DEFAULT_STORE } from "../constants/pos.constants";
+import { DEFAULT_STORE, PAYMENT_QR_IMAGE_URL } from "../constants/pos.constants";
 import { useAuth } from "@/features/auth";
 import { useShiftStore } from "@/features/shifts";
 import {
@@ -408,9 +408,9 @@ export function PaymentModal({
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/65 p-2 sm:p-4">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-900/65 p-0 sm:p-4">
       <div
-        className={`w-full rounded-2xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 max-h-[96vh] flex flex-col overflow-hidden ${
+        className={`w-full rounded-t-2xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 max-h-[94dvh] sm:max-h-[96vh] flex flex-col overflow-hidden ${
           isCompleted ? "max-w-lg" : "max-w-4xl"
         }`}
       >
@@ -816,7 +816,7 @@ export function PaymentModal({
 
                       <div className="relative flex h-56 w-56 items-center justify-center rounded-2xl bg-white p-2 shadow-sm border border-slate-200 my-1 overflow-hidden">
                         <img
-                          src="/QR.png"
+                          src={PAYMENT_QR_IMAGE_URL}
                           alt="LAO QR"
                           className="h-full w-full object-contain rounded-xl"
                         />

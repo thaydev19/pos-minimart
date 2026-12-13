@@ -58,7 +58,131 @@ export function ShiftHistoryTable({ shifts, isLoading }: ShiftHistoryTableProps)
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs overflow-hidden">
+    <>
+      {/* 1. Mobile Shift Card List (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {shifts.map((s) => {
+          const statusCfg =
+            SHIFT_STATUS_LABELS[s.status] || SHIFT_STATUS_LABELS.closed;
+          const duration = formatShiftDuration(s.opening_time, s.closing_time);
+          const discrepancy = s.discrepancy ?? null;
+
+          return (
+            <div
+              key={s.id}
+              className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 font-extrabold text-slate-900 text-xs">
+                    <User className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">{s.cashier_name || "ພະນັກງານເກັບເງິນ"}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {new Date(s.opening_time).toLocaleString()}
+                  </div>
+                  <div className="text-[10.5px] text-slate-400 flex items-center gap-1 mt-0.5">
+                    <Clock className="h-3 w-3" />
+                    <span>ໄລຍະເວລາ: {duration}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${statusCfg.bgClass}`}
+                  >
+                    {s.status === "open" && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping mr-0.5" />
+                    )}
+                    <span>{statusCfg.label_lo}</span>
+                  </span>
+
+                  {s.status === "open" && (
+                    s.id === activeShift?.id ? (
+                      <button
+                        type="button"
+                        onClick={openCloseShiftModal}
+                        className="inline-flex h-8 items-center gap-1 rounded-xl bg-rose-600 hover:bg-rose-700 px-2.5 text-[11px] font-bold text-white shadow-2xs transition-all cursor-pointer"
+                      >
+                        <LogOut className="h-3 w-3" />
+                        <span>ປິດກະ & ນັບເງິນ</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleForceClose(s.id)}
+                        disabled={closingId === s.id}
+                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 px-2.5 text-[11px] font-bold text-rose-700 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        {closingId === s.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <AlertTriangle className="h-3 w-3 text-rose-600" />
+                        )}
+                        <span>ປິດກະຄ້າງ</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div className="rounded-xl bg-slate-50 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold text-slate-500">ເງິນເລີ່ມຕົ້ນ</div>
+                  <div className="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                    {formatLak(s.opening_cash)}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold text-slate-500">ເງິນຄວນມີ</div>
+                  <div className="font-extrabold text-slate-700 tabular-nums mt-0.5">
+                    {s.status === "open"
+                      ? "-"
+                      : typeof s.expected_closing_cash === "number"
+                      ? formatLak(s.expected_closing_cash)
+                      : "0 ₭"}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold text-slate-500">ເງິນນັບໄດ້</div>
+                  <div className="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                    {s.status === "open"
+                      ? "-"
+                      : typeof s.actual_closing_cash === "number"
+                      ? formatLak(s.actual_closing_cash)
+                      : "0 ₭"}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold text-slate-500">ສ່ວນຕ່າງ</div>
+                  <div className="font-extrabold tabular-nums mt-0.5">
+                    {s.status === "open" ? (
+                      <span className="text-slate-400">-</span>
+                    ) : typeof discrepancy === "number" ? (
+                      <span
+                        className={
+                          discrepancy === 0
+                            ? "text-emerald-700"
+                            : discrepancy > 0
+                            ? "text-amber-700"
+                            : "text-rose-600"
+                        }
+                      >
+                        {discrepancy > 0 ? `+${formatLak(discrepancy)}` : formatLak(discrepancy)}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">-</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 2. Desktop & POS Table (>= 768px - 100% Original) */}
+      <div className="hidden md:block rounded-2xl border border-zinc-200/80 bg-white shadow-2xs overflow-hidden">
       <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
         <table className="w-full text-left text-xs">
           <thead>
@@ -198,7 +322,8 @@ export function ShiftHistoryTable({ shifts, isLoading }: ShiftHistoryTableProps)
           </tbody>
         </table>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 

@@ -86,7 +86,138 @@ export function StaffTable({
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs overflow-hidden">
+    <>
+      {/* 1. Mobile Staff Card List (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {staffList.map((staff) => {
+          const roleBadge = roles.find((r) => r.id === staff.role);
+          const roleConfig = roleBadge
+            ? { label_lo: roleBadge.name_lo, badgeClass: roleBadge.badgeClass }
+            : STAFF_ROLES_CONFIG[staff.role as keyof typeof STAFF_ROLES_CONFIG] || {
+                label_lo: staff.role,
+                badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+              };
+          const initials =
+            staff.full_name_lo
+              .split(" ")
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((n) => n[0])
+              .join("") || "ST";
+          const isPinVisible = Boolean(visiblePins[staff.id]);
+          const rawPin = staff.pin || staff.pin_hash || "123456";
+
+          return (
+            <div
+              key={staff.id}
+              className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 font-extrabold text-xs border border-emerald-100 shadow-2xs">
+                    {initials}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-slate-900 text-xs sm:text-sm truncate">
+                      {staff.full_name_lo}
+                    </div>
+                    <div className="font-mono text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                      @{staff.username}
+                      {staff.email ? ` • ${staff.email}` : ""}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleStatus(staff)}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold border transition-colors cursor-pointer ${
+                    staff.is_active
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-slate-100 text-slate-500 border-slate-200"
+                  }`}
+                >
+                  {staff.is_active ? (
+                    <>
+                      <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                      <span>ເປີດໃຊ້ງານ</span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-2.5 w-2.5 text-slate-400" />
+                      <span>ປິດໃຊ້ງານ</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${roleConfig.badgeClass}`}
+                  >
+                    <ShieldCheck className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{roleConfig.label_lo}</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => togglePinVisibility(staff.id)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[11px] cursor-pointer ${
+                      isPinVisible
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                        : "border-slate-200 bg-slate-50 text-slate-600"
+                    }`}
+                  >
+                    {isPinVisible ? (
+                      <>
+                        <EyeOff className="h-3 w-3 text-emerald-600 shrink-0" />
+                        <span className="tracking-widest">{rawPin}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3 w-3 text-slate-400 shrink-0" />
+                        <span className="tracking-wider">••••••</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onChangePin(staff)}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 active:bg-amber-50 cursor-pointer"
+                    title="ປ່ຽນລະຫັດ PIN"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(staff)}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 active:bg-emerald-50 cursor-pointer"
+                    title="ແກ້ໄຂຂໍ້ມູນພະນັກງານ"
+                  >
+                    <Edit2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(staff)}
+                    disabled={staff.role === "owner"}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 active:bg-rose-50 active:text-rose-600 disabled:opacity-30 cursor-pointer"
+                    title="ລຶບພະນັກງານ"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 2. Desktop & POS Table (>= 768px - 100% Original) */}
+      <div className="hidden md:block rounded-2xl border border-zinc-200/80 bg-white shadow-2xs overflow-hidden">
       <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
         <table className="w-full text-left text-xs">
           <thead>
@@ -266,6 +397,7 @@ export function StaffTable({
           </tbody>
         </table>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

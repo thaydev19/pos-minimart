@@ -270,56 +270,58 @@ export function StaffPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
           {/* Tab Switcher */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
+          <div className="flex w-full sm:w-auto items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
             <button
               type="button"
               onClick={() => setActiveTab("staff")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === "staff"
                   ? "bg-white text-emerald-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Users className="h-3.5 w-3.5" />
+              <Users className="h-3.5 w-3.5 shrink-0" />
               <span>ບັນຊີພະນັກງານ</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("roles")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === "roles"
                   ? "bg-white text-emerald-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Shield className="h-3.5 w-3.5" />
+              <Shield className="h-3.5 w-3.5 shrink-0" />
               <span>ຈັດການ Role & ເມນູ ({roles.length})</span>
             </button>
           </div>
 
-          <HeaderRefreshButton />
+          <div className="flex w-full sm:w-auto items-center gap-2">
+            <HeaderRefreshButton />
 
-          {activeTab === "staff" ? (
-            <button
-              type="button"
-              onClick={handleOpenCreateModal}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>ເພີ່ມພະນັກງານໃໝ່</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleOpenCreateRoleModal}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>ເພີ່ມ Role ໃໝ່</span>
-            </button>
-          )}
+            {activeTab === "staff" ? (
+              <button
+                type="button"
+                onClick={handleOpenCreateModal}
+                className="flex flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 sm:py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>ເພີ່ມພະນັກງານໃໝ່</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleOpenCreateRoleModal}
+                className="flex flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 sm:py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>ເພີ່ມ Role ໃໝ່</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

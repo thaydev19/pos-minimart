@@ -373,19 +373,19 @@ export function PosHeader() {
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
               <span className="whitespace-nowrap">
                 ປິດກະ{" "}
-                <span className="font-mono text-[11px] text-emerald-700 font-semibold">
+                <span className="hidden sm:inline font-mono text-[11px] text-emerald-700 font-semibold">
                   ({shiftDuration})
                 </span>
               </span>
             </button>
           )}
 
-          {/* ELEMENT 2: Direct Cash Drawer Button (Icon Only, F10) */}
+          {/* ELEMENT 2: Direct Cash Drawer Button (Icon Only, F10 - Hidden on Phone < 640px) */}
           <button
             type="button"
             disabled={isDrawerKicking}
             onClick={handleTriggerDrawer}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 active:scale-95 transition-all shadow-2xs cursor-pointer shrink-0 disabled:opacity-60"
+            className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 active:scale-95 transition-all shadow-2xs cursor-pointer shrink-0 disabled:opacity-60"
             title="ໄຂລີ້ນຊັກເກັບເງິນ (F10)"
             aria-label="ໄຂລີ້ນຊັກເກັບເງິນ"
           >
@@ -396,11 +396,11 @@ export function PosHeader() {
             )}
           </button>
 
-          {/* ELEMENT 3: Direct Customer Display Toggle Button (Icon Only) */}
+          {/* ELEMENT 3: Direct Customer Display Toggle Button (Hidden on Phone < 640px) */}
           <button
             type="button"
             onClick={handleToggleCustomerDisplay}
-            className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0 ${
+            className={`relative hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0 ${
               isCustomerDisplayActive || isCustomerDisplayFloatingOpen
                 ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700"
@@ -424,11 +424,11 @@ export function PosHeader() {
             )}
           </button>
 
-          {/* ELEMENT 3B: POS Fullscreen Toggle Button (Icon Only, Emerald Highlight when Active) */}
+          {/* ELEMENT 3B: POS Fullscreen Toggle Button (Hidden on Phone < 640px) */}
           <button
             type="button"
             onClick={handleToggleFullscreen}
-            className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0 ${
+            className={`relative hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0 ${
               isFullscreen
                 ? "border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500/25"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700"

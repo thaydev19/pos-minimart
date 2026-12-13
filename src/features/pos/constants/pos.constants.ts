@@ -21,3 +21,6 @@ export const DEFAULT_CASHIER = {
   role: "cashier" as const,
   shiftNumber: "",
 };
+
+/** Cache-busted LAO QR image URL driven by the build-time SHA-256 hash of public/QR.png. */
+export const PAYMENT_QR_IMAGE_URL = `/QR.png?v=${process.env.NEXT_PUBLIC_QR_HASH || "1"}`;

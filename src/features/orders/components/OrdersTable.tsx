@@ -23,6 +23,7 @@ import {
 } from "../constants/order.constants";
 import { triggerHapticFeedback } from "@/utils/haptics";
 import { useVirtualTableWindow } from "@/hooks/useVirtualTableWindow";
+import { useProgressiveRows } from "@/hooks/useProgressiveRows";
 
 const ORDER_ROW_HEIGHT = 54;
 
@@ -30,6 +31,119 @@ interface OrdersTableProps {
   orders: OrderRecord[];
   isLoading: boolean;
 }
+
+const MobileOrderCard = memo(function MobileOrderCard({ o }: { o: OrderRecord }) {
+  const statusCfg =
+    ORDER_STATUS_CONFIG[o.status] || ORDER_STATUS_CONFIG.completed;
+  const paymentCfg =
+    ORDER_PAYMENT_METHODS[o.payment_method] || ORDER_PAYMENT_METHODS.cash;
+  const itemCount = (o.items || []).reduce((sum, i) => sum + i.quantity, 0);
+
+  return (
+    <div
+      onClick={() => {
+        triggerHapticFeedback(20);
+        useOrderStore.getState().openDetail(o);
+      }}
+      className={`rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs active:bg-emerald-50/50 transition-colors cursor-pointer select-none touch-manipulation ${
+        o.status === "cancelled" ? "bg-rose-50/20 opacity-80" : ""
+      }`}
+    >
+      {/* Row 1: Order Number + Final Total */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-mono font-extrabold text-slate-900 text-xs sm:text-sm truncate">
+            {o.order_number}
+          </div>
+          <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+            {formatReceiptDateTime(o.offline_created_at)}
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <div className="font-black text-slate-900 text-sm tabular-nums">
+            {formatLak(o.final_total)}
+          </div>
+          <div className="text-[11px] font-semibold text-slate-500 tabular-nums mt-0.5">
+            {itemCount} ລາຍການ
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Cashier + Badges & Actions */}
+      <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span
+            className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[10.5px] font-bold border ${paymentCfg.badgeClass}`}
+          >
+            {paymentCfg.short_lo}
+          </span>
+
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold border ${statusCfg.bgClass}`}
+          >
+            {o.status === "completed" ? (
+              <CheckCircle2 className="h-2.5 w-2.5" />
+            ) : (
+              <AlertTriangle className="h-2.5 w-2.5" />
+            )}
+            <span>{statusCfg.label_lo}</span>
+          </span>
+
+          <span className="text-[11px] text-slate-500 font-medium truncate max-w-[110px]">
+            • {o.cashier_name || "ພະນັກງານ"}
+          </span>
+        </div>
+
+        <div
+          className="flex items-center gap-1.5 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerHapticFeedback(20);
+              useOrderStore.getState().openDetail(o);
+            }}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 active:bg-slate-200 cursor-pointer touch-manipulation"
+            title="ເບິ່ງລາຍລະອຽດບິນ"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerHapticFeedback(30);
+              useOrderStore.getState().setReprintOrder(o);
+            }}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 active:bg-emerald-100 cursor-pointer touch-manipulation"
+            title="ພິມບິນຄືນ (80mm)"
+          >
+            <Printer className="h-4 w-4" />
+          </button>
+
+          {o.status === "completed" && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerHapticFeedback(40);
+                useOrderStore.getState().openVoidDialog(o);
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 active:bg-rose-100 cursor-pointer touch-manipulation"
+              title="ຍົກເລີກບິນ ແລະ ຄືນສະຕັອກ"
+            >
+              <Ban className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
 
 const OrderTableRow = memo(function OrderTableRow({ o }: { o: OrderRecord }) {
   const statusCfg =
@@ -157,6 +271,15 @@ export function OrdersTable({ orders, isLoading }: OrdersTableProps) {
     () => orders.slice(startIndex, endIndex),
     [orders, startIndex, endIndex]
   );
+  const {
+    visibleCount: mobileVisibleCount,
+    hasMore: mobileHasMore,
+    sentinelRef: mobileSentinelRef,
+  } = useProgressiveRows(orders.length, 30, "400px");
+  const mobileVisibleOrders = useMemo(
+    () => orders.slice(0, mobileVisibleCount),
+    [orders, mobileVisibleCount]
+  );
 
   if (isLoading && orders.length === 0) {
     return (
@@ -182,40 +305,51 @@ export function OrdersTable({ orders, isLoading }: OrdersTableProps) {
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-200/80 bg-white overflow-hidden select-none touch-manipulation">
-      <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-zinc-200/80 bg-slate-50/80 text-[11px] text-slate-500 font-bold uppercase tracking-wider">
-              <th className="py-2.5 px-4">ເລກທີບິນ (Bill No.)</th>
-              <th className="py-2.5 px-3">ເວລາຂາຍ</th>
-              <th className="py-2.5 px-3">ພະນັກງານ</th>
-              <th className="py-2.5 px-3 text-center">ຈຳນວນລາຍການ</th>
-              <th className="py-2.5 px-3">ວິທີຊຳລະ</th>
-              <th className="py-2.5 px-3 text-right">ຍອດລວມ (Total)</th>
-              <th className="py-2.5 px-3 text-center">ສະຖານະ</th>
-              <th className="py-2.5 px-4 text-center">ຈັດການ</th>
-            </tr>
-          </thead>
-
-          <tbody ref={tbodyRef} className="divide-y divide-zinc-100">
-            {topSpacerHeight > 0 && (
-              <tr aria-hidden="true">
-                <td colSpan={8} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
-              </tr>
-            )}
-            {visibleOrders.map((o) => (
-              <OrderTableRow key={o.id} o={o} />
-            ))}
-            {bottomSpacerHeight > 0 && (
-              <tr aria-hidden="true">
-                <td colSpan={8} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
-              </tr>
-            )}
-          </tbody>
-        </table>
+    <>
+      {/* 1. Mobile Card List (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {mobileVisibleOrders.map((o) => (
+          <MobileOrderCard key={o.id} o={o} />
+        ))}
+        {mobileHasMore && <div ref={mobileSentinelRef} className="h-6 w-full" />}
       </div>
-    </div>
+
+      {/* 2. Desktop & POS Table (>= 768px - 100% Original) */}
+      <div className="hidden md:block rounded-2xl border border-zinc-200/80 bg-white overflow-hidden select-none touch-manipulation">
+        <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-zinc-200/80 bg-slate-50/80 text-[11px] text-slate-500 font-bold uppercase tracking-wider">
+                <th className="py-2.5 px-4">ເລກທີບິນ (Bill No.)</th>
+                <th className="py-2.5 px-3">ເວລາຂາຍ</th>
+                <th className="py-2.5 px-3">ພະນັກງານ</th>
+                <th className="py-2.5 px-3 text-center">ຈຳນວນລາຍການ</th>
+                <th className="py-2.5 px-3">ວິທີຊຳລະ</th>
+                <th className="py-2.5 px-3 text-right">ຍອດລວມ (Total)</th>
+                <th className="py-2.5 px-3 text-center">ສະຖານະ</th>
+                <th className="py-2.5 px-4 text-center">ຈັດການ</th>
+              </tr>
+            </thead>
+
+            <tbody ref={tbodyRef} className="divide-y divide-zinc-100">
+              {topSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={8} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleOrders.map((o) => (
+                <OrderTableRow key={o.id} o={o} />
+              ))}
+              {bottomSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={8} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
 

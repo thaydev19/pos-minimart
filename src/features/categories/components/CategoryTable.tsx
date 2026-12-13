@@ -48,7 +48,66 @@ export function CategoryTable({ categories }: CategoryTableProps) {
 
   return (
     <>
-      <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs overflow-hidden select-none">
+      {/* 1. Mobile Category Card List (< 768px) */}
+      <div className="md:hidden space-y-2.5 select-none">
+        {categories.length === 0 ? (
+          <div className="rounded-2xl border border-zinc-200/80 bg-white py-12 text-center text-slate-400">
+            <Package className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+            <p className="text-sm font-semibold">ບໍ່ມີຂໍ້ມູນໝວດໝູ່</p>
+          </div>
+        ) : (
+          categories.map((cat) => (
+            <div
+              key={cat.id}
+              className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 min-w-[22px] items-center justify-center rounded-md bg-slate-100 px-1.5 font-mono text-[10px] font-bold text-slate-500">
+                    #{cat.sort_order ?? 0}
+                  </span>
+                  <CategoryBadge
+                    name={cat.name_lo}
+                    icon={cat.icon}
+                    color={cat.color}
+                  />
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 pl-0.5">
+                  {cat.name_en && <span className="truncate">{cat.name_en}</span>}
+                  {cat.name_en && <span className="text-slate-300">•</span>}
+                  <span className="inline-flex items-center gap-1 font-bold text-slate-700 shrink-0">
+                    <Package className="h-3 w-3 text-slate-400" />
+                    <span>{cat.product_count || 0} ລາຍການ</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(cat)}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 active:bg-slate-100 cursor-pointer"
+                  title="ແກ້ໄຂ"
+                >
+                  <Edit2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteClick(cat)}
+                  disabled={isSubmitting && deletingId === cat.id}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 active:bg-rose-50 active:text-rose-600 cursor-pointer disabled:opacity-50"
+                  title="ລຶບ"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* 2. Desktop & POS Table (>= 768px - 100% Original) */}
+      <div className="hidden md:block rounded-2xl border border-zinc-200/80 bg-white shadow-2xs overflow-hidden select-none">
         <div className="overflow-x-auto touch-pan-x touch-pan-y overscroll-x-contain">
           <table className="w-full text-left text-xs">
             <thead>

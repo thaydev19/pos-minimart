@@ -2,9 +2,14 @@
 // POS Calculation Utilities & FEFO Allocator
 // ============================================================================
 
-import { CartItem, PosTotals } from "../types/pos.types";
-import { LocalProductBatch } from "@/apis/offline-db";
+import { CartItem, PosTotals, ProductWithDetails } from "../types/pos.types";
+import { LocalProductBatch, LocalProductUnit } from "@/apis/offline-db";
 import { calculateCartTotals } from "@/utils/math.util";
+import {
+  normalizeBarcodeInput,
+  parseBarcodeMultiplier,
+} from "@/utils/normalizeBarcodeInput";
+import { parseEan13ScaleBarcode } from "@/utils/ean13Parser";
 
 /**
  * Computes complete POS totals and returns stable PosTotals object
@@ -89,6 +94,114 @@ export function roundToLaoKip(
     return Math.floor(amount / step) * step;
   }
   return Math.round(amount / step) * step;
+}
+
+function cleanStoredBarcode(code?: string | null): string {
+  return (code || "").trim().replace(/\s+/g, "").toUpperCase();
+}
+
+export type CatalogBarcodeMatch =
+  | {
+      matched: true;
+      product: ProductWithDetails;
+      unit?: LocalProductUnit;
+      quantity: number;
+      customPrice?: number;
+      displayQty: number;
+      normalizedBarcode: string;
+    }
+  | {
+      matched: false;
+      normalizedBarcode: string;
+    };
+
+/**
+ * Resolves a raw scanner/search barcode against the POS catalog, handling multiplier
+ * syntax (e.g. "5*barcode"), weighing-scale EAN-13 codes (20-29), unit barcodes,
+ * stored whitespace/case differences, and EAN-13/UPC-A leading-zero parity.
+ */
+export function matchCatalogBarcode(
+  products: ProductWithDetails[],
+  rawInput: string
+): CatalogBarcodeMatch {
+  const { quantity, barcode: cleanedBarcode } = parseBarcodeMultiplier(rawInput);
+  const normalizedBarcode = normalizeBarcodeInput(cleanedBarcode);
+  const targetCode = cleanStoredBarcode(normalizedBarcode);
+
+  if (!targetCode) {
+    return { matched: false, normalizedBarcode };
+  }
+
+  // 1. Fresh / Weighing scale EAN-13 barcode: Prefix 20-29
+  const scaleInfo = parseEan13ScaleBarcode(normalizedBarcode);
+  if (scaleInfo.isScaleBarcode) {
+    const scalePlu = scaleInfo.itemPlu.toUpperCase();
+    const matchedScaleProd = products.find((p) => {
+      if (!p.is_weighing) return false;
+      const prodCode = cleanStoredBarcode(p.barcode);
+      return prodCode === scalePlu || prodCode.endsWith(scalePlu);
+    });
+
+    if (matchedScaleProd) {
+      if (scaleInfo.weightKg) {
+        return {
+          matched: true,
+          product: matchedScaleProd,
+          quantity: scaleInfo.weightKg,
+          displayQty: scaleInfo.weightKg,
+          normalizedBarcode,
+        };
+      }
+      if (scaleInfo.priceLak) {
+        const calculatedQty = scaleInfo.priceLak / matchedScaleProd.selling_price;
+        return {
+          matched: true,
+          product: matchedScaleProd,
+          quantity: parseFloat(calculatedQty.toFixed(3)),
+          customPrice: scaleInfo.priceLak,
+          displayQty: 1,
+          normalizedBarcode,
+        };
+      }
+    }
+  }
+
+  // Build candidate codes: exact normalized code first, plus UPC-A/EAN-13 leading-zero fallback
+  const candidates = [targetCode];
+  if (/^\d+$/.test(targetCode)) {
+    if (targetCode.length === 13 && targetCode.startsWith("0")) {
+      candidates.push(targetCode.slice(1));
+    } else if (targetCode.length === 12) {
+      candidates.push(`0${targetCode}`);
+    }
+  }
+
+  for (const candidate of candidates) {
+    for (const p of products) {
+      const matchedUnit = p.units?.find((u) => cleanStoredBarcode(u.barcode) === candidate);
+      if (matchedUnit) {
+        return {
+          matched: true,
+          product: p,
+          unit: matchedUnit,
+          quantity,
+          displayQty: quantity,
+          normalizedBarcode,
+        };
+      }
+      if (cleanStoredBarcode(p.barcode) === candidate) {
+        return {
+          matched: true,
+          product: p,
+          quantity,
+          displayQty: quantity,
+          normalizedBarcode,
+        };
+      }
+    }
+  }
+
+  return { matched: false, normalizedBarcode };
 }
 
 

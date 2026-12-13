@@ -36,6 +36,7 @@ import {
   DEFAULT_CUSTOMER_DISPLAY_PAYLOAD,
 } from "@/features/pos/utils/customerDisplaySync";
 import { formatLak } from "@/utils/formatLakCurrency";
+import { PAYMENT_QR_IMAGE_URL } from "@/features/pos/constants/pos.constants";
 
 export default function CustomerDisplayPage() {
   const [payload, setPayload] = useState<CustomerDisplayPayload>(
@@ -676,7 +677,7 @@ export default function CustomerDisplayPage() {
                     {/* High-Contrast Pristine QR Container using /QR.png */}
                     <div className="relative mx-auto flex items-center justify-center rounded-2xl sm:rounded-3xl bg-white p-3 sm:p-4 shadow-2xl border-2 border-emerald-500 w-52 h-52 sm:w-60 sm:h-60">
                       <img
-                        src="/QR.png"
+                        src={PAYMENT_QR_IMAGE_URL}
                         alt="LAO QR - LAPNet Standard"
                         className="w-full h-full object-contain select-none"
                       />

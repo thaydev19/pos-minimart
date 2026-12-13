@@ -13,6 +13,7 @@ import { triggerHapticFeedback } from "@/utils/haptics";
 import { ProductThumbnail } from "./ProductThumbnail";
 import { ProductCard } from "./ProductCard";
 import { useProgressiveRows } from "@/hooks/useProgressiveRows";
+import { normalizeBarcodeInput } from "@/utils/normalizeBarcodeInput";
 
 interface ProductCatalogGridProps {
   searchFilter?: string;
@@ -31,15 +32,26 @@ export function ProductCatalogGrid({
 
   const filteredProducts = useMemo(() => {
     const query = searchFilter.trim().toLowerCase();
+    const normalizedBarcodeQuery = normalizeBarcodeInput(searchFilter).toLowerCase();
     return products.filter((prod) => {
       if (activeCategory !== "cat-all" && prod.category_id !== activeCategory) {
         return false;
       }
       if (!query) return true;
+      const matchesUnitBarcode = prod.units?.some((u) => {
+        const unitCode = (u.barcode || "").trim().toLowerCase();
+        return (
+          unitCode.includes(query) ||
+          (normalizedBarcodeQuery.length >= 3 && unitCode.includes(normalizedBarcodeQuery))
+        );
+      });
+      const baseCode = (prod.barcode || "").trim().toLowerCase();
       return (
         prod.name_lo.toLowerCase().includes(query) ||
         (prod.name_en && prod.name_en.toLowerCase().includes(query)) ||
-        prod.barcode.toLowerCase().includes(query) ||
+        baseCode.includes(query) ||
+        (normalizedBarcodeQuery.length >= 3 && baseCode.includes(normalizedBarcodeQuery)) ||
+        Boolean(matchesUnitBarcode) ||
         (prod.sku && prod.sku.toLowerCase().includes(query))
       );
     });
@@ -154,7 +166,7 @@ export function ProductCatalogGrid({
   // 4. Compact / List Mode Layout: Horizontal Strip Cards
   if (viewMode === "compact") {
     return (
-      <div className="absolute inset-0 overflow-y-auto overscroll-contain touch-pan-y will-change-scroll content-start grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-2 sm:gap-2.5 pr-1 pb-6">
+      <div className="absolute inset-0 overflow-y-auto overscroll-contain touch-pan-y will-change-scroll content-start grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-2 sm:gap-2.5 pr-1 pb-20 min-[520px]:pb-6">
         {visibleProducts.map((prod) => {
           const clearanceBatch = prod.batches?.find(
             (b) => b.is_clearance && b.quantity_on_hand > 0
@@ -266,7 +278,7 @@ export function ProductCatalogGrid({
 
   // 5. Standard Grid Mode: Touch-Optimized GPU-Composited Layout
   return (
-    <div className="absolute inset-0 overflow-y-auto overscroll-contain touch-pan-y will-change-scroll content-start grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-2.5 pr-1 pb-6">
+    <div className="absolute inset-0 overflow-y-auto overscroll-contain touch-pan-y will-change-scroll content-start grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-2.5 pr-1 pb-20 min-[520px]:pb-6">
       {visibleProducts.map((prod) => (
         <ProductCard key={prod.id} product={prod} />
       ))}

@@ -13,6 +13,76 @@ import { DEFAULT_STORE } from "@/features/pos/constants/pos.constants";
 import { ProductListItem, ProductFormData } from "../types/product.types";
 import { usePosStore } from "@/features/pos/stores/pos.store";
 
+const UNIT_COST_BRIDGE_KEY = "pos_pack_unit_costs_v1";
+
+function isMissingUnitCostColumnError(
+  err: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const msg = (err.message || "").toLowerCase();
+  return (
+    (err.code === "PGRST204" || err.code === "42703" || msg.includes("column")) &&
+    msg.includes("cost_price")
+  );
+}
+
+export function getUnitCostBridgeMap(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(UNIT_COST_BRIDGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUnitCostsToBridge(
+  productId: string,
+  units: Array<{ conversion_rate: number; cost_price?: number; is_base_unit: boolean }>
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const map = getUnitCostBridgeMap();
+    for (const u of units) {
+      if (u.is_base_unit) continue;
+      const key = `${productId}:${u.conversion_rate}`;
+      if (u.cost_price !== undefined && u.cost_price !== null) {
+        map[key] = Math.max(0, Number(u.cost_price));
+      } else {
+        delete map[key];
+      }
+    }
+    localStorage.setItem(UNIT_COST_BRIDGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+async function insertUnitsResilient(
+  unitsPayloadWithCost: Array<Record<string, any>>
+): Promise<any[] | null> {
+  try {
+    let { data, error } = await supabase
+      .from("product_units")
+      .insert(unitsPayloadWithCost)
+      .select();
+
+    if (error && isMissingUnitCostColumnError(error)) {
+      const stripped = unitsPayloadWithCost.map(({ cost_price: _omit, ...rest }) => rest);
+      const retry = await supabase.from("product_units").insert(stripped).select();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      console.warn("[ProductsApi] Failed to insert units to Supabase:", error.message);
+      return null;
+    }
+    return data || null;
+  } catch (e: any) {
+    console.warn("[ProductsApi] Supabase units insert exception:", e?.message);
+    return null;
+  }
+}
+
 export const productsApi = {
   /**
    * Fetches active and inactive products from Supabase with units & batches.
@@ -40,17 +110,37 @@ export const productsApi = {
         }
       }
 
+      const unitCostBridge = getUnitCostBridgeMap();
       const items: ProductListItem[] = (productsRes.data || []).map((raw) => {
-        const units: LocalProductUnit[] = (raw.product_units || []).map((u: any) => ({
-          id: u.id,
-          product_id: u.product_id,
-          unit_name: u.unit_name,
-          conversion_rate: Number(u.conversion_rate) || 1,
-          selling_price: Number(u.selling_price) || 0,
-          barcode: u.barcode || raw.barcode,
-          is_base_unit: Boolean(u.is_base_unit),
-          created_at: u.created_at,
-        }));
+        const baseCost = Number(raw.cost_price) || 0;
+        const units: LocalProductUnit[] = (raw.product_units || []).map((u: any) => {
+          const convRate = Number(u.conversion_rate) || 1;
+          const isBase = Boolean(u.is_base_unit);
+          const bridgeKey = `${raw.id}:${convRate}`;
+          const hasDbUnitCost = u.cost_price !== undefined && u.cost_price !== null;
+          const hasBridgeCost = Object.prototype.hasOwnProperty.call(unitCostBridge, bridgeKey);
+          const dbOrBridgeCost = hasDbUnitCost
+            ? Number(u.cost_price)
+            : hasBridgeCost
+            ? unitCostBridge[bridgeKey]
+            : isBase
+            ? baseCost
+            : baseCost > 0
+            ? Math.round(baseCost * convRate)
+            : 0;
+
+          return {
+            id: u.id,
+            product_id: u.product_id,
+            unit_name: u.unit_name,
+            conversion_rate: convRate,
+            selling_price: Number(u.selling_price) || 0,
+            cost_price: dbOrBridgeCost,
+            barcode: u.barcode || raw.barcode,
+            is_base_unit: isBase,
+            created_at: u.created_at,
+          };
+        });
 
         const batches: LocalProductBatch[] = (raw.product_batches || []).map((b: any) => ({
           id: b.id,
@@ -148,8 +238,22 @@ export const productsApi = {
     const catMap = new Map<string, string>();
     for (const c of localCats) catMap.set(c.id, c.name_lo);
 
+    const unitCostBridge = getUnitCostBridgeMap();
     return localProds.map((p) => {
-      const units = localUnits.filter((u) => u.product_id === p.id);
+      const baseCost = Number(p.cost_price) || 0;
+      const units = localUnits
+        .filter((u) => u.product_id === p.id)
+        .map((u) => {
+          const convRate = Number(u.conversion_rate) || 1;
+          const isBase = Boolean(u.is_base_unit);
+          return {
+            ...u,
+            cost_price:
+              Number(u.cost_price) ||
+              unitCostBridge[`${p.id}:${convRate}`] ||
+              (isBase ? baseCost : baseCost > 0 ? Math.round(baseCost * convRate) : 0),
+          };
+        });
       const batches = localBatches.filter((b) => b.product_id === p.id);
       const totalStock = batches.reduce((sum, b) => sum + (b.quantity_on_hand || 0), 0);
 
@@ -210,33 +314,31 @@ export const productsApi = {
       console.warn("[ProductsApi] Supabase product insert exception:", e?.message);
     }
 
-    // 2. Insert product units
-    const unitsPayload = form.units.map((u) => ({
-      id: crypto.randomUUID(),
-      product_id: productId,
-      unit_name: u.unit_name.trim(),
-      conversion_rate: Number(u.conversion_rate) || 1,
-      selling_price: Number(u.selling_price) || 0,
-      barcode: u.barcode?.trim() || resolvedBarcode,
-      is_base_unit: Boolean(u.is_base_unit),
-      created_at: new Date().toISOString(),
-    }));
+    // 2. Insert product units (preserving per-unit cost_price)
+    const unitsPayload = form.units.map((u) => {
+      const convRate = Number(u.conversion_rate) || 1;
+      const isBase = Boolean(u.is_base_unit);
+      const hasExplicitCost = u.cost_price !== undefined && u.cost_price !== null;
+      const unitCost = hasExplicitCost
+        ? Math.max(0, Number(u.cost_price))
+        : isBase
+        ? Number(form.cost_price) || 0
+        : (Number(form.cost_price) || 0) * convRate;
+      return {
+        id: crypto.randomUUID(),
+        product_id: productId,
+        unit_name: u.unit_name.trim(),
+        conversion_rate: convRate,
+        selling_price: Number(u.selling_price) || 0,
+        cost_price: unitCost,
+        barcode: u.barcode?.trim() || resolvedBarcode,
+        is_base_unit: isBase,
+        created_at: new Date().toISOString(),
+      };
+    });
 
-    let createdUnits: any = null;
-    try {
-      const { data, error: unitsErr } = await supabase
-        .from("product_units")
-        .insert(unitsPayload)
-        .select();
-
-      if (unitsErr) {
-        console.warn("[ProductsApi] Failed to insert units to Supabase (RLS):", unitsErr.message);
-      } else {
-        createdUnits = data;
-      }
-    } catch (e: any) {
-      console.warn("[ProductsApi] Supabase units insert exception:", e?.message);
-    }
+    saveUnitCostsToBridge(productId, unitsPayload);
+    const createdUnits = await insertUnitsResilient(unitsPayload);
 
     // 3. Insert Initial Stock Batch if requested (Optional initial stock on product creation)
     let createdBatchPayload: any = null;
@@ -275,7 +377,17 @@ export const productsApi = {
     }
 
     // 4. Sync to Dexie (Guaranteed local persistence)
-    const finalizedUnits = createdUnits && createdUnits.length > 0 ? createdUnits : unitsPayload;
+    const unitBridge = getUnitCostBridgeMap();
+    const finalizedUnits = (createdUnits && createdUnits.length > 0 ? createdUnits : unitsPayload).map(
+      (u: any) => ({
+        ...u,
+        cost_price:
+          Number(u.cost_price) ||
+          unitBridge[`${productId}:${Number(u.conversion_rate) || 1}`] ||
+          unitsPayload.find((p) => p.conversion_rate === (Number(u.conversion_rate) || 1) && p.is_base_unit === Boolean(u.is_base_unit))?.cost_price ||
+          0,
+      })
+    );
     await offlineDb.transaction(
       "rw",
       [offlineDb.products, offlineDb.product_units, offlineDb.product_batches],
@@ -295,6 +407,7 @@ export const productsApi = {
             unit_name: u.unit_name,
             conversion_rate: Number(u.conversion_rate) || 1,
             selling_price: Number(u.selling_price) || 0,
+            cost_price: Number(u.cost_price) || 0,
             barcode: u.barcode || productPayload.barcode,
             is_base_unit: Boolean(u.is_base_unit),
             created_at: u.created_at || new Date().toISOString(),
@@ -357,35 +470,40 @@ export const productsApi = {
     }
 
     // 2. Replace units (delete old, insert new)
-    const unitsPayload = form.units.map((u) => ({
-      id: crypto.randomUUID(),
-      product_id: id,
-      unit_name: u.unit_name.trim(),
-      conversion_rate: Number(u.conversion_rate) || 1,
-      selling_price: Number(u.selling_price) || 0,
-      barcode: u.barcode?.trim() || resolvedBarcode,
-      is_base_unit: Boolean(u.is_base_unit),
-      created_at: new Date().toISOString(),
-    }));
+    const unitsPayload = form.units.map((u) => {
+      const convRate = Number(u.conversion_rate) || 1;
+      const isBase = Boolean(u.is_base_unit);
+      const hasExplicitCost = u.cost_price !== undefined && u.cost_price !== null;
+      const unitCost = hasExplicitCost
+        ? Math.max(0, Number(u.cost_price))
+        : isBase
+        ? Number(form.cost_price) || 0
+        : (Number(form.cost_price) || 0) * convRate;
+      return {
+        id: crypto.randomUUID(),
+        product_id: id,
+        unit_name: u.unit_name.trim(),
+        conversion_rate: convRate,
+        selling_price: Number(u.selling_price) || 0,
+        cost_price: unitCost,
+        barcode: u.barcode?.trim() || resolvedBarcode,
+        is_base_unit: isBase,
+        created_at: new Date().toISOString(),
+      };
+    });
+
+    saveUnitCostsToBridge(id, unitsPayload);
 
     let newUnits: any = null;
     try {
       await supabase.from("product_units").delete().eq("product_id", id);
-      const { data, error: unitsErr } = await supabase
-        .from("product_units")
-        .insert(unitsPayload)
-        .select();
-
-      if (unitsErr) {
-        console.warn("[ProductsApi] Failed to re-insert units to Supabase (RLS):", unitsErr.message);
-      } else {
-        newUnits = data;
-      }
+      newUnits = await insertUnitsResilient(unitsPayload);
     } catch (e: any) {
       console.warn("[ProductsApi] Supabase replace units exception:", e?.message);
     }
 
     // 3. Sync Dexie
+    const unitBridge = getUnitCostBridgeMap();
     await offlineDb.transaction(
       "rw",
       [offlineDb.products, offlineDb.product_units],
@@ -411,16 +529,26 @@ export const productsApi = {
         const unitsToSave = newUnits && newUnits.length > 0 ? newUnits : unitsPayload;
         if (unitsToSave.length > 0) {
           await offlineDb.product_units.bulkPut(
-            unitsToSave.map((u: any) => ({
-              id: u.id,
-              product_id: u.product_id,
-              unit_name: u.unit_name,
-              conversion_rate: Number(u.conversion_rate) || 1,
-              selling_price: Number(u.selling_price) || 0,
-              barcode: u.barcode || updatePayload.barcode,
-              is_base_unit: Boolean(u.is_base_unit),
-              created_at: u.created_at || new Date().toISOString(),
-            }))
+            unitsToSave.map((u: any) => {
+              const convRate = Number(u.conversion_rate) || 1;
+              const isBase = Boolean(u.is_base_unit);
+              const resolvedCost =
+                Number(u.cost_price) ||
+                unitBridge[`${id}:${convRate}`] ||
+                unitsPayload.find((p) => p.conversion_rate === convRate && p.is_base_unit === isBase)?.cost_price ||
+                0;
+              return {
+                id: u.id,
+                product_id: u.product_id,
+                unit_name: u.unit_name,
+                conversion_rate: convRate,
+                selling_price: Number(u.selling_price) || 0,
+                cost_price: resolvedCost,
+                barcode: u.barcode || updatePayload.barcode,
+                is_base_unit: isBase,
+                created_at: u.created_at || new Date().toISOString(),
+              };
+            })
           );
         }
       }

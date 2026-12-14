@@ -5,8 +5,9 @@
 // and Thermal Print Adapter
 // ============================================================================
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import {
   Banknote,
   QrCode,
@@ -264,7 +265,11 @@ export function PaymentModal({
   const STANDARD_LAO_DENOMINATIONS = [20000, 50000, 100000, 200000, 500000];
   const smartSuggestions = getSmartCashSuggestions(roundedPayableTotal);
 
+  const isSubmittingRef = useRef(false);
+
   const handleFinalizeTransaction = async (shouldPrint: boolean) => {
+    if (isSubmittingRef.current || isCompleted || cart.length === 0) return;
+    isSubmittingRef.current = true;
     setIsProcessing(true);
     try {
       const orderId = crypto.randomUUID();
@@ -338,16 +343,13 @@ export function PaymentModal({
       });
       setIsCompleted(true);
 
-      // Open cash drawer immediately if cash is involved and autoOpenDrawer is enabled
+      // Bundle cash drawer kick + thermal receipt into one atomic print job when both enabled,
+      // or kick drawer alone if receipt printing is skipped. Never blocks checkout on printer fault.
       const hwSettings = HardwareService.getSettings();
-      if (
+      const shouldKickDrawer =
         hwSettings.autoOpenDrawer &&
-        (finalPaymentMethod === "cash" || finalPaymentMethod === "mixed")
-      ) {
-        HardwareService.openCashDrawer().catch(() => {});
-      }
+        (finalPaymentMethod === "cash" || finalPaymentMethod === "mixed");
 
-      // Print thermal receipt if requested
       if (shouldPrint) {
         const receiptData: ReceiptData = {
           orderNumber,
@@ -372,7 +374,15 @@ export function PaymentModal({
           storeTel: DEFAULT_STORE.phone,
           storeTaxCode: DEFAULT_STORE.taxCode,
         };
-        await HardwareService.printReceipt(receiptData, { skipDrawerKick: true });
+        const printRes = await HardwareService.printReceipt(receiptData, {
+          skipDrawerKick: true,
+          includeDrawerKick: shouldKickDrawer,
+        });
+        if (!printRes.success && printRes.message) {
+          toast.warning(printRes.message, { duration: 4500 });
+        }
+      } else if (shouldKickDrawer) {
+        HardwareService.openCashDrawer().catch(() => {});
       }
 
       // Deduct batch inventory in memory & clear active cart
@@ -401,6 +411,7 @@ export function PaymentModal({
 
       onPaymentSuccess?.();
     } finally {
+      isSubmittingRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -538,7 +549,12 @@ export function PaymentModal({
                     storeTel: DEFAULT_STORE.phone,
                     storeTaxCode: DEFAULT_STORE.taxCode,
                   };
-                  await HardwareService.printReceipt(receiptData, { skipDrawerKick: true });
+                  const reprintRes = await HardwareService.printReceipt(receiptData, {
+                    skipDrawerKick: true,
+                  });
+                  if (!reprintRes.success && reprintRes.message) {
+                    toast.warning(reprintRes.message, { duration: 4500 });
+                  }
                 }}
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
               >

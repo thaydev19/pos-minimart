@@ -209,6 +209,53 @@ export class HardwareService {
     return updated;
   }
 
+  private static buildCashDrawerKickBytes(pin: 2 | 5 = 2): Uint8Array {
+    return new Uint8Array([0x1b, 0x70, pin === 5 ? 0x01 : 0x00, 0x19, 0xfa]);
+  }
+
+  /**
+   * Purges stuck or leftover print jobs on the configured Windows thermal printer.
+   * - purgeAll = false (startup): clears leftover QuickOne POS jobs & faulted jobs.
+   * - purgeAll = true (manual button): clears all pending jobs on the receipt printer.
+   */
+  public static async clearWindowsPrintQueue(options?: {
+    purgeAll?: boolean;
+    printerName?: string;
+  }): Promise<{ success: boolean; clearedCount: number; message: string }> {
+    if (!this.isTauriRuntime()) {
+      return {
+        success: true,
+        clearedCount: 0,
+        message: "ໃຊ້ໄດ້ສະເພາະເທິງແອັບ Windows POS",
+      };
+    }
+
+    try {
+      const settings = await this.resolveTauriPrinterSettings(this.getSettings());
+      const targetName = options?.printerName || settings.windowsPrinterName || "";
+      const cleared = await this.invokeTauri<number>("purge_windows_print_queue", {
+        printerName: targetName,
+        purgeAll: Boolean(options?.purgeAll),
+      });
+      const count = typeof cleared === "number" ? cleared : 0;
+      return {
+        success: true,
+        clearedCount: count,
+        message:
+          count > 0
+            ? `ລ້າງຄິວພິມທີ່ຄ້າງສຳເລັດ (${count} ລາຍການ)`
+            : "ຄິວເຄື່ອງພິມສະອາດແລ້ວ (ບໍ່ມີບິນຄ້າງ)",
+      };
+    } catch (err: any) {
+      const detail = typeof err === "string" ? err : err?.message || "Unknown error";
+      return {
+        success: false,
+        clearedCount: 0,
+        message: `ລ້າງຄິວພິມບໍ່ສຳເລັດ: ${detail}`,
+      };
+    }
+  }
+
   /**
    * Triggers hardware cash drawer pulse (0x1B, 0x70) via printer RJ11 port
    */
@@ -241,13 +288,14 @@ export class HardwareService {
     if (this.isTauriRuntime()) {
       try {
         const resolved = await this.resolveTauriPrinterSettings(settings);
-        const kickBytes = [0x1b, 0x70, effectivePin === 5 ? 0x01 : 0x00, 0x19, 0xfa];
+        const kickBytes = Array.from(this.buildCashDrawerKickBytes(effectivePin));
         await this.invokeTauri("print_raw_escpos", {
           data: kickBytes,
           connectionType: resolved.connectionType,
           ip: resolved.lanIp,
           port: resolved.lanPort,
           printerName: resolved.windowsPrinterName || "",
+          jobKind: "drawer",
         });
         return { success: true, message: "ໄຂລິ້ນຊັກເງິນສຳເລັດ (Windows)" };
       } catch (err: any) {
@@ -258,13 +306,7 @@ export class HardwareService {
     }
 
     // 3. Web Browser (WebUSB / Web Serial / Driver Print)
-    const kickBytes = new Uint8Array([
-      0x1b,
-      0x70,
-      effectivePin === 5 ? 0x01 : 0x00,
-      0x19,
-      0xfa,
-    ]);
+    const kickBytes = this.buildCashDrawerKickBytes(effectivePin);
 
     if (settings.connectionType === "usb") {
       try {
@@ -317,25 +359,42 @@ export class HardwareService {
    */
   public static async printReceipt(
     data: ReceiptData,
-    options?: { skipDrawerKick?: boolean }
+    options?: { skipDrawerKick?: boolean; includeDrawerKick?: boolean }
   ): Promise<{ success: boolean; message: string }> {
     const settings = this.getSettings();
-
-    // Automatically trigger cash drawer kick if enabled (unless caller already triggered it)
-    if (
-      !options?.skipDrawerKick &&
-      settings.autoOpenDrawer &&
-      (data.paymentMethod === "cash" || data.paymentMethod === "mixed")
-    ) {
-      this.openCashDrawer(settings.drawerPin || 2).catch(() => {});
-    }
+    const isCashInvolved = data.paymentMethod === "cash" || data.paymentMethod === "mixed";
+    const shouldBundleDrawerKick =
+      options?.includeDrawerKick ??
+      (!options?.skipDrawerKick && settings.autoOpenDrawer && isCashInvolved);
 
     // 1. Render receipt to HTML5 Canvas (matching configured 58mm / 80mm paper width)
     const canvas = await ThermalPrinterAdapter.renderReceiptToCanvas(
       data,
       settings.paperWidth
     );
-    const rasterBytes = ThermalPrinterAdapter.convertCanvasToEscPosRaster(canvas);
+    const rawRasterBytes = ThermalPrinterAdapter.convertCanvasToEscPosRaster(canvas);
+
+    // Combine cash drawer kick pulse + receipt raster into ONE atomic USB/LAN job
+    // to prevent two concurrent jobs racing or piling up on the Windows print spooler.
+    // Insert the drawer pulse right AFTER ESC @ (0x1B 0x40) so printer init never cancels the pulse.
+    let rasterBytes = rawRasterBytes;
+    if (shouldBundleDrawerKick) {
+      const kickBytes = this.buildCashDrawerKickBytes(settings.drawerPin || 2);
+      const hasInitPrefix =
+        rawRasterBytes.length >= 2 &&
+        rawRasterBytes[0] === 0x1b &&
+        rawRasterBytes[1] === 0x40;
+      const combined = new Uint8Array(kickBytes.length + rawRasterBytes.length);
+      if (hasInitPrefix) {
+        combined.set(rawRasterBytes.subarray(0, 2), 0);
+        combined.set(kickBytes, 2);
+        combined.set(rawRasterBytes.subarray(2), 2 + kickBytes.length);
+      } else {
+        combined.set(kickBytes, 0);
+        combined.set(rawRasterBytes, kickBytes.length);
+      }
+      rasterBytes = combined;
+    }
 
     // 2. Android Capacitor Native Transmission (LAN / BT / USB)
     if (typeof window !== "undefined" && Boolean((window as any).Capacitor?.isNativePlatform?.())) {
@@ -369,6 +428,7 @@ export class HardwareService {
           ip: resolved.lanIp,
           port: resolved.lanPort,
           printerName: resolved.windowsPrinterName || "",
+          jobKind: "receipt",
         });
         return { success: true, message: "ພິມບິນສຳເລັດ (Windows)" };
       } catch (err: any) {

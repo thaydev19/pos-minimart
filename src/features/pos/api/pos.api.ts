@@ -315,12 +315,15 @@ export const posApi = {
     }
 
     // Try atomic PostgreSQL RPC on Supabase for concurrency-safe FEFO stock deduction
+    // Guard with a 6s abort timeout so flaky/ISP-down Wi-Fi never freezes checkout or delays printing.
     let rpcSucceeded = false;
     if (typeof navigator !== "undefined" && navigator.onLine) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
       try {
-        const { error: rpcErr } = await supabase.rpc("process_pos_order", {
-          p_order: orderPayload,
-        });
+        const { error: rpcErr } = await supabase
+          .rpc("process_pos_order", { p_order: orderPayload })
+          .abortSignal(controller.signal);
 
         if (!rpcErr) {
           rpcSucceeded = true;
@@ -331,7 +334,9 @@ export const posApi = {
           console.warn("[PosApi] process_pos_order RPC warning:", rpcErr);
         }
       } catch (netErr) {
-        console.warn("[PosApi] Network error executing process_pos_order RPC:", netErr);
+        console.warn("[PosApi] Network/timeout error executing process_pos_order RPC:", netErr);
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 

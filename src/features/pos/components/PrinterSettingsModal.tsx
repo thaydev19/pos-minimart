@@ -19,6 +19,7 @@ import {
   Globe,
   Cable,
   Save,
+  Trash2,
 } from "lucide-react";
 import {
   HardwareService,
@@ -61,6 +62,7 @@ export function PrinterSettingsPanel({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [isTestingPrint, setIsTestingPrint] = useState(false);
   const [isTestingDrawer, setIsTestingDrawer] = useState(false);
+  const [isClearingQueue, setIsClearingQueue] = useState(false);
 
   const isTauriEnv =
     typeof window !== "undefined" &&
@@ -196,6 +198,21 @@ export function PrinterSettingsPanel({
     HardwareService.saveSettings(settings);
     const res = await HardwareService.openCashDrawer(settings.drawerPin || 2);
     setIsTestingDrawer(false);
+    if (res.success) {
+      toast.success(res.message);
+    } else {
+      toast.error(res.message);
+    }
+  };
+
+  const handleClearQueue = async () => {
+    setIsClearingQueue(true);
+    triggerHapticFeedback(30);
+    const res = await HardwareService.clearWindowsPrintQueue({
+      purgeAll: true,
+      printerName: settings.windowsPrinterName,
+    });
+    setIsClearingQueue(false);
     if (res.success) {
       toast.success(res.message);
     } else {
@@ -665,6 +682,23 @@ export function PrinterSettingsPanel({
           <span>ບັນທຶກເຄື່ອງພິມ</span>
         </button>
       </div>
+
+      {isTauriEnv && settings.connectionType === "usb" && (
+        <button
+          type="button"
+          disabled={isClearingQueue}
+          onClick={handleClearQueue}
+          className="h-9 w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-xs font-bold text-rose-700 hover:bg-rose-100 active:scale-98 transition-colors cursor-pointer disabled:opacity-60"
+          title="ລຶບຄຳສັ່ງພິມບິນເກົ່າທີ່ຄ້າງຢູ່ໃນ Windows Spooler ທັນທີ"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          <span>
+            {isClearingQueue
+              ? "ກຳລັງລ້າງຄິວພິມ..."
+              : "ລ້າງຄິວພິມທີ່ຄ້າງ (Clear Stuck Print Queue)"}
+          </span>
+        </button>
+      )}
 
       {variant === "modal" && onCancel && (
         <div className="flex pt-1">

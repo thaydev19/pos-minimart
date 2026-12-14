@@ -7,6 +7,7 @@
 
 import { useEffect } from "react";
 import { showTauriMainWindow } from "@/utils/tauri";
+import { HardwareService } from "@/features/pos/services/hardware.service";
 
 export function TauriWindowInitializer() {
   useEffect(() => {
@@ -26,7 +27,11 @@ export function TauriWindowInitializer() {
       }
     }
 
-    // 2. Wait for the first two paint frames so the Brand Splash Screen
+    // 2. Clear any leftover/stuck QuickOne POS print jobs in Windows Spooler on startup
+    // so rebooting or reloading paper never spews old unprinted offline receipts.
+    HardwareService.clearWindowsPrintQueue({ purgeAll: false }).catch(() => {});
+
+    // 3. Wait for the first two paint frames so the Brand Splash Screen
     // and styles are fully composited by the GPU before revealing the window.
     // This eliminates the 2s blank white screen completely.
     requestAnimationFrame(() => {

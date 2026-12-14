@@ -126,60 +126,70 @@ class SyncEngine {
             !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder")
           ) {
             if (item.entity_type === "order") {
-              // 1. Attempt atomic PostgreSQL FEFO RPC
-              const { error: rpcErr } = await supabase.rpc("process_pos_order", {
-                p_order: item.payload,
-              });
+              // 0. Idempotency check: if order already reached Supabase (e.g. client-side timeout
+              // on a slow RPC), mark synced directly so FEFO stock is never deducted twice.
+              const { data: existingOrder } = await supabase
+                .from("orders")
+                .select("id")
+                .eq("id", item.payload.id)
+                .maybeSingle();
 
-              if (rpcErr) {
-                console.warn(
-                  "[SyncEngine] process_pos_order RPC failed, performing table-level fallback:",
-                  rpcErr.message
-                );
-
-                // Fallback: Strip non-table properties (items, cashier_name) before upserting into public.orders
-                const { items, cashier_name, ...orderRow } = item.payload;
-                const { error: upsertErr } = await supabase.from("orders").upsert({
-                  id: orderRow.id,
-                  store_id: orderRow.store_id,
-                  shift_id: orderRow.shift_id || null,
-                  cashier_id: orderRow.cashier_id,
-                  order_number: orderRow.order_number,
-                  subtotal: orderRow.subtotal,
-                  discount_amount: orderRow.discount_amount || 0,
-                  vat_amount: orderRow.vat_amount || 0,
-                  final_total: orderRow.final_total,
-                  payment_method: orderRow.payment_method || "cash",
-                  cash_tendered: orderRow.cash_tendered || 0,
-                  change_amount: orderRow.change_amount || 0,
-                  status: orderRow.status || "completed",
-                  offline_created_at: orderRow.offline_created_at || new Date().toISOString(),
-                  client_synced_at: new Date().toISOString(),
-                  notes: orderRow.notes || null,
+              if (!existingOrder) {
+                // 1. Attempt atomic PostgreSQL FEFO RPC
+                const { error: rpcErr } = await supabase.rpc("process_pos_order", {
+                  p_order: item.payload,
                 });
 
-                if (upsertErr) throw upsertErr;
+                if (rpcErr) {
+                  console.warn(
+                    "[SyncEngine] process_pos_order RPC failed, performing table-level fallback:",
+                    rpcErr.message
+                  );
 
-                // Insert order items if present
-                if (Array.isArray(items) && items.length > 0) {
-                  const cleanItems = items.map((it: any) => ({
-                    id: it.id,
-                    order_id: it.order_id || orderRow.id,
-                    product_id: it.product_id,
-                    batch_id: it.batch_id || null,
-                    unit_name: it.unit_name || "unit",
-                    conversion_rate: it.conversion_rate || 1,
-                    unit_price: it.unit_price || 0,
-                    quantity: it.quantity || 1,
-                    subtotal_price: it.subtotal_price || 0,
-                    discount_amount: it.discount_amount || 0,
-                    total_price: it.total_price || 0,
-                  }));
+                  // Fallback: Strip non-table properties (items, cashier_name) before upserting into public.orders
+                  const { items, cashier_name, ...orderRow } = item.payload;
+                  const { error: upsertErr } = await supabase.from("orders").upsert({
+                    id: orderRow.id,
+                    store_id: orderRow.store_id,
+                    shift_id: orderRow.shift_id || null,
+                    cashier_id: orderRow.cashier_id,
+                    order_number: orderRow.order_number,
+                    subtotal: orderRow.subtotal,
+                    discount_amount: orderRow.discount_amount || 0,
+                    vat_amount: orderRow.vat_amount || 0,
+                    final_total: orderRow.final_total,
+                    payment_method: orderRow.payment_method || "cash",
+                    cash_tendered: orderRow.cash_tendered || 0,
+                    change_amount: orderRow.change_amount || 0,
+                    status: orderRow.status || "completed",
+                    offline_created_at: orderRow.offline_created_at || new Date().toISOString(),
+                    client_synced_at: new Date().toISOString(),
+                    notes: orderRow.notes || null,
+                  });
 
-                  const { error: itemsErr } = await supabase
-                    .from("order_items")
-                    .upsert(cleanItems);
-                  if (itemsErr) throw itemsErr;
+                  if (upsertErr) throw upsertErr;
+
+                  // Insert order items if present
+                  if (Array.isArray(items) && items.length > 0) {
+                    const cleanItems = items.map((it: any) => ({
+                      id: it.id,
+                      order_id: it.order_id || orderRow.id,
+                      product_id: it.product_id,
+                      batch_id: it.batch_id || null,
+                      unit_name: it.unit_name || "unit",
+                      conversion_rate: it.conversion_rate || 1,
+                      unit_price: it.unit_price || 0,
+                      quantity: it.quantity || 1,
+                      subtotal_price: it.subtotal_price || 0,
+                      discount_amount: it.discount_amount || 0,
+                      total_price: it.total_price || 0,
+                    }));
+
+                    const { error: itemsErr } = await supabase
+                      .from("order_items")
+                      .upsert(cleanItems);
+                    if (itemsErr) throw itemsErr;
+                  }
                 }
               }
 

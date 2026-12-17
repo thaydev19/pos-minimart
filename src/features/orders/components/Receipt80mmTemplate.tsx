@@ -36,11 +36,6 @@ export function Receipt80mmTemplate({
         <div className="text-[11px] text-slate-500 leading-snug space-y-0.5">
           <p className="text-slate-600">{DEFAULT_STORE.branch}</p>
           <p className="font-mono text-slate-600">ໂທ: {DEFAULT_STORE.phone}</p>
-          {DEFAULT_STORE.taxCode && (
-            <p className="text-[10px] text-slate-500 font-mono">
-              ເລກປະຈຳຕົວ: {DEFAULT_STORE.taxCode}
-            </p>
-          )}
         </div>
       </div>
 
@@ -147,7 +142,7 @@ export function Receipt80mmTemplate({
           ສິນຄ້າຊື້ແລ້ວ ກະລຸນາກວດສອບກ່ອນອອກຈາກຮ້ານ
         </p>
         <p className="text-[9px] text-slate-400 font-sans mt-1">
-          ລະບົບຂາຍໜ້າຮ້ານ Lao Minimart POS Cloud
+          ລະບົບຂາຍໜ້າຮ້ານ QuickOne POS
         </p>
       </div>
     </div>

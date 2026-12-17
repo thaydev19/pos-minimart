@@ -10,8 +10,8 @@ export const DEFAULT_STORE = {
   name_lo: "QuickOne",
   name_en: "QuickOne",
   branch: "ປາກຊອງ, ຈຳປາສັກ",
-  phone: "55257555",
-  taxCode: "0102030405", 
+  phone: "020 58957775",
+  taxCode: "",
   currency: "LAK",
 };
 

@@ -64,8 +64,8 @@ export const lo = {
   receipt: {
     storeName: "QuickOne",
     storeBranch: "ປາກຊອງ, ຈຳປາສັກ",
-    storeTel: "ໂທ: 55257555",
-    storeTax: "ເລກປະຈຳຕົວຜູ້ເສຍພາສີ: 0102030405",
+    storeTel: "ໂທ: 020 58957775",
+    storeTax: "",
     receiptTitle: "ໃບບິນຮັບເງິນ / RECEIPT",
     billNo: "ເລກທີບິນ",
     dateTime: "ວັນທີ",

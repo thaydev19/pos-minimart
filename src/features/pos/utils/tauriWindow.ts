@@ -153,7 +153,7 @@ export async function openCustomerDisplayWindow(): Promise<boolean> {
 
           const newWin = new WebviewWindow("customer-display", {
             url: targetUrl,
-            title: "Lao Minimart - Customer Display (ຈໍລູກຄ້າ)",
+            title: "QuickOne - Customer Display (ຈໍລູກຄ້າ)",
             x: posX,
             y: posY,
             width,
@@ -190,7 +190,7 @@ export async function openCustomerDisplayWindow(): Promise<boolean> {
           // Single monitor in Tauri: open directly in fullscreen
           const newWin = new WebviewWindow("customer-display", {
             url: targetUrl,
-            title: "Lao Minimart - Customer Display (ຈໍລູກຄ້າ)",
+            title: "QuickOne - Customer Display (ຈໍລູກຄ້າ)",
             width: 1280,
             height: 800,
             fullscreen: true,

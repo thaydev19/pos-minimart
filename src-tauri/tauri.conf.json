@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "lao-minimart-pos",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "identifier": "com.laominimart.pos",
   "build": {
     "frontendDist": "../out",
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "ມິນິມາດ ລາວຈະເລີນ - Lao Minimart POS",
+        "title": "QuickOne POS",
         "width": 1280,
         "height": 800,
         "resizable": true,

@@ -369,8 +369,8 @@ export function PaymentModal({
           paymentMethod: activeTab,
           cashTendered: finalCashTendered,
           changeAmount: finalChangeAmount,
-          storeName: user?.store_name_lo || DEFAULT_STORE.name_lo,
-          storeBranch: user?.store_branch || DEFAULT_STORE.branch,
+          storeName: DEFAULT_STORE.name_lo,
+          storeBranch: DEFAULT_STORE.branch,
           storeTel: DEFAULT_STORE.phone,
           storeTaxCode: DEFAULT_STORE.taxCode,
         };
@@ -432,7 +432,7 @@ export function PaymentModal({
               {lo.payment.modalTitle}
             </h2>
             <p className="text-[11px] text-slate-500">
-              {user?.store_name_lo || DEFAULT_STORE.name_lo} • {user?.full_name_lo || cashier.name}
+              {DEFAULT_STORE.name_lo} • {user?.full_name_lo || cashier.name}
             </p>
           </div>
           <button
@@ -544,8 +544,8 @@ export function PaymentModal({
                     paymentMethod: lastCompletedOrder.payment_method,
                     cashTendered: lastCompletedOrder.cash_tendered,
                     changeAmount: lastCompletedOrder.change_amount,
-                    storeName: user?.store_name_lo || DEFAULT_STORE.name_lo,
-                    storeBranch: user?.store_branch || DEFAULT_STORE.branch,
+                    storeName: DEFAULT_STORE.name_lo,
+                    storeBranch: DEFAULT_STORE.branch,
                     storeTel: DEFAULT_STORE.phone,
                     storeTaxCode: DEFAULT_STORE.taxCode,
                   };

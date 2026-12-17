@@ -1,5 +1,5 @@
 -- ============================================================================
--- Seed Data for Lao Minimart POS (ມິນິມາດ ລາວຈະເລີນ)
+-- Seed Data for QuickOne POS
 -- Run this in Supabase SQL Editor: Dashboard -> SQL Editor -> New Query -> Run
 -- Contains 100% Real Image URLs, Conversion Units, and FEFO Batches
 -- ============================================================================
@@ -8,10 +8,10 @@
 INSERT INTO public.stores (id, name_lo, name_en, address_lo, phone, tax_code, currency)
 VALUES (
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-    'ມິນິມາດ ລາວຈະເລີນ',
-    'Lao Chaleun Minimart',
-    'ສາຂາ: ດົງໂດກ, ນະຄອນຫຼວງວຽງຈັນ',
-    '020 5555 8888',
+    'QuickOne',
+    'QuickOne',
+    'ປາກຊອງ, ຈຳປາສັກ',
+    '020 58957775',
     '0102030405',
     'LAK'
 ) 

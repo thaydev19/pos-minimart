@@ -4,6 +4,9 @@
 
 import { formatLak } from "./formatLakCurrency";
 import { lo } from "@/constants/locales/lo";
+import { DEFAULT_STORE } from "@/features/pos/constants/pos.constants";
+
+const LEGACY_STORE_PATTERN = /ລາວຈະເລີນ|lao\s*chaleun|lao\s*minimart|ດົງໂດກ/i;
 
 export interface ReceiptItem {
   name: string;
@@ -82,21 +85,36 @@ export class ThermalPrinterAdapter {
     const padX = is58 ? 4 : 14;
     const qtyX = is58 ? 246 : 365;
 
-    // 1. Store Header
+    // 1. Store Header (always sanitize legacy seed names & format labels consistently with Receipt80mmTemplate)
+    const rawName = (data.storeName || "").trim();
+    const rawBranch = (data.storeBranch || "").trim();
+    const resolvedStoreName =
+      rawName && !LEGACY_STORE_PATTERN.test(rawName)
+        ? rawName
+        : DEFAULT_STORE.name_lo || lo.receipt.storeName;
+    const resolvedStoreBranch =
+      rawBranch && !LEGACY_STORE_PATTERN.test(rawBranch)
+        ? rawBranch
+        : DEFAULT_STORE.branch || lo.receipt.storeBranch;
+
+    const rawTel = (data.storeTel || DEFAULT_STORE.phone || "").trim();
+    const resolvedStoreTel = rawTel
+      ? rawTel.startsWith("ໂທ")
+        ? rawTel
+        : `ໂທ: ${rawTel}`
+      : lo.receipt.storeTel;
+
     ctx.font = `bold ${fHeader}px 'Noto Sans Lao', sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText(data.storeName || lo.receipt.storeName, width / 2, y, width - padX * 2);
+    ctx.fillText(resolvedStoreName, width / 2, y, width - padX * 2);
     y += is58 ? 42 : 48;
 
     ctx.font = `400 ${fSub}px 'Noto Sans Lao', sans-serif`;
-    ctx.fillText(data.storeBranch || lo.receipt.storeBranch, width / 2, y, width - padX * 2);
+    ctx.fillText(resolvedStoreBranch, width / 2, y, width - padX * 2);
     y += is58 ? 28 : 32;
 
     ctx.font = `400 ${fUnit}px 'Plus Jakarta Sans', 'Noto Sans Lao', sans-serif`;
-    ctx.fillText(data.storeTel || lo.receipt.storeTel, width / 2, y, width - padX * 2);
-    y += is58 ? 26 : 30;
-
-    ctx.fillText(data.storeTaxCode || lo.receipt.storeTax, width / 2, y, width - padX * 2);
+    ctx.fillText(resolvedStoreTel, width / 2, y, width - padX * 2);
     y += is58 ? 28 : 34;
 
     ctx.font = `bold ${is58 ? 22 : 26}px 'Noto Sans Lao', sans-serif`;

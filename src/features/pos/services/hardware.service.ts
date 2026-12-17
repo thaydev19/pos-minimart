@@ -5,6 +5,7 @@
 
 import { registerPlugin } from "@capacitor/core";
 import { ThermalPrinterAdapter, ReceiptData } from "@/utils/printer.adapter";
+import { DEFAULT_STORE } from "../constants/pos.constants";
 import { triggerHapticFeedback } from "@/utils/haptics";
 import { WebPrinterService } from "./webPrinter.service";
 
@@ -513,9 +514,10 @@ export class HardwareService {
       paymentMethod: "cash",
       cashTendered: 100000,
       changeAmount: 50000,
-      storeName: "QuickOne",
-      storeBranch: "ປາກຊອງ, ຈຳປາສັກ",
-      storeTel: "55257555",
+      storeName: DEFAULT_STORE.name_lo,
+      storeBranch: DEFAULT_STORE.branch,
+      storeTel: DEFAULT_STORE.phone,
+      storeTaxCode: DEFAULT_STORE.taxCode,
     };
 
     return this.printReceipt(testData);

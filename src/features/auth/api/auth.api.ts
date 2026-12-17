@@ -19,8 +19,15 @@ import {
 } from "../utils/auth.util";
 import { DEFAULT_STORE } from "@/features/pos/constants/pos.constants";
 
+const LEGACY_STORE_PATTERN = /ລາວຈະເລີນ|lao\s*chaleun|lao\s*minimart|ດົງໂດກ/i;
+
 function buildAuthUserFromRow(row: any, fallbackEmail?: string): AuthUser {
   const storeInfo = row.stores;
+  const rawStoreName = typeof storeInfo?.name_lo === "string" ? storeInfo.name_lo.trim() : "";
+  const rawStoreBranch = typeof storeInfo?.address_lo === "string" ? storeInfo.address_lo.trim() : "";
+  const isLegacyStore =
+    LEGACY_STORE_PATTERN.test(rawStoreName) || LEGACY_STORE_PATTERN.test(rawStoreBranch);
+
   return {
     id: row.id,
     store_id: row.store_id || DEFAULT_STORE.id,
@@ -29,8 +36,8 @@ function buildAuthUserFromRow(row: any, fallbackEmail?: string): AuthUser {
     full_name_lo: row.full_name_lo,
     role: row.role as UserRole,
     is_active: row.is_active !== false,
-    store_name_lo: storeInfo?.name_lo || DEFAULT_STORE.name_lo,
-    store_branch: storeInfo?.address_lo || DEFAULT_STORE.branch,
+    store_name_lo: !isLegacyStore && rawStoreName ? rawStoreName : DEFAULT_STORE.name_lo,
+    store_branch: !isLegacyStore && rawStoreBranch ? rawStoreBranch : DEFAULT_STORE.branch,
     pin_hash: row.pin_hash,
   };
 }

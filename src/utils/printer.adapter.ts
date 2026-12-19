@@ -33,6 +33,8 @@ export interface ReceiptData {
   storeBranch?: string;
   storeTel?: string;
   storeTaxCode?: string;
+  bankAccountNumber?: string;
+  bankAccountName?: string;
 }
 
 export class ThermalPrinterAdapter {
@@ -57,7 +59,7 @@ export class ThermalPrinterAdapter {
     // 80mm = 576 dots, 58mm = 384 dots at 203 DPI (8 dots/mm)
     const width = is58 ? 384 : 576;
     canvas.width = width;
-    canvas.height = 900 + data.items.length * 72;
+    canvas.height = 1080 + data.items.length * 72;
 
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("Could not initialize 2D canvas context");
@@ -207,7 +209,34 @@ export class ThermalPrinterAdapter {
 
     y += is58 ? 12 : 16;
     this.drawDottedLine(ctx, padX, y, width - padX);
-    y += is58 ? 18 : 24;
+    y += is58 ? 14 : 18;
+
+    // 4B. Bank Transfer Account Info
+    const bankAccNo = (data.bankAccountNumber ?? DEFAULT_STORE.bankAccountNumber ?? "").trim();
+    const bankAccName = (data.bankAccountName ?? DEFAULT_STORE.bankAccountName ?? "").trim();
+    if (bankAccNo || bankAccName) {
+      ctx.textAlign = "center";
+      ctx.font = `bold ${fUnit}px 'Noto Sans Lao', sans-serif`;
+      ctx.fillText(lo.receipt.bankAccountTitle, width / 2, y, width - padX * 2);
+      y += is58 ? 26 : 30;
+
+      if (bankAccNo) {
+        ctx.font = `bold ${fMeta}px 'Plus Jakarta Sans', 'Noto Sans Lao', sans-serif`;
+        ctx.fillText(`${lo.receipt.bankAccountNo}: ${bankAccNo}`, width / 2, y, width - padX * 2);
+        y += is58 ? 28 : 32;
+      }
+
+      if (bankAccName) {
+        ctx.font = `bold ${fUnit}px 'Plus Jakarta Sans', 'Noto Sans Lao', sans-serif`;
+        ctx.fillText(`${lo.receipt.bankAccountName}: ${bankAccName}`, width / 2, y, width - padX * 2);
+        y += is58 ? 28 : 32;
+      }
+
+      this.drawDottedLine(ctx, padX, y, width - padX);
+      y += is58 ? 16 : 22;
+    } else {
+      y += is58 ? 4 : 6;
+    }
 
     // 5. Footer
     ctx.textAlign = "center";

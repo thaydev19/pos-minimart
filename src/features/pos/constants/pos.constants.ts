@@ -12,6 +12,8 @@ export const DEFAULT_STORE = {
   branch: "ປາກຊອງ, ຈຳປາສັກ",
   phone: "020 58957775",
   taxCode: "",
+  bankAccountNumber: "0401252597670",
+  bankAccountName: "SOUTTHIXAY SIHABOUT MR",
   currency: "LAK",
 };
 

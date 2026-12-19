@@ -10,6 +10,7 @@ import { OrderRecord } from "../types/order.types";
 import { formatLak } from "@/utils/formatLakCurrency";
 import { formatReceiptDateTime } from "../utils/order.util";
 import { DEFAULT_STORE } from "@/features/pos/constants/pos.constants";
+import { lo } from "@/constants/locales/lo";
 import { ORDER_PAYMENT_METHODS } from "../constants/order.constants";
 
 interface Receipt80mmTemplateProps {
@@ -134,6 +135,33 @@ export function Receipt80mmTemplate({
           </>
         )}
       </div>
+
+      {/* 5B. Bank Transfer Account Details */}
+      {(DEFAULT_STORE.bankAccountNumber || DEFAULT_STORE.bankAccountName) && (
+        <div className="py-2 border-b border-dashed border-slate-300 text-[11px] space-y-1">
+          <div className="text-[10.5px] font-bold text-slate-700 text-center">
+            {lo.receipt.bankAccountTitle}
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 space-y-0.5">
+            {DEFAULT_STORE.bankAccountNumber && (
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-slate-500 shrink-0">{lo.receipt.bankAccountNo}:</span>
+                <span className="font-mono font-extrabold text-slate-900 text-xs tracking-wide shrink-0">
+                  {DEFAULT_STORE.bankAccountNumber}
+                </span>
+              </div>
+            )}
+            {DEFAULT_STORE.bankAccountName && (
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-slate-500 shrink-0">{lo.receipt.bankAccountName}:</span>
+                <span className="font-bold text-slate-900 text-[10.5px] text-right">
+                  {DEFAULT_STORE.bankAccountName}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 6. Thank You Footer */}
       <div className="text-center pt-2 space-y-0.5">

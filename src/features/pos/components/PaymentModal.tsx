@@ -82,6 +82,7 @@ export function PaymentModal({
   const [isCompleted, setIsCompleted] = useState(false);
   const [lastCompletedOrder, setLastCompletedOrder] = useState<any>(null);
   const [autoCloseSeconds, setAutoCloseSeconds] = useState(5);
+  const isSubmittingRef = useRef(false);
 
   // Compute net payable total after special discount
   const roundedPayableTotal = Math.max(0, finalTotal - cashDiscount);
@@ -264,8 +265,6 @@ export function PaymentModal({
   // Standard Lao physical banknote denominations
   const STANDARD_LAO_DENOMINATIONS = [20000, 50000, 100000, 200000, 500000];
   const smartSuggestions = getSmartCashSuggestions(roundedPayableTotal);
-
-  const isSubmittingRef = useRef(false);
 
   const handleFinalizeTransaction = async (shouldPrint: boolean) => {
     if (isSubmittingRef.current || isCompleted || cart.length === 0) return;

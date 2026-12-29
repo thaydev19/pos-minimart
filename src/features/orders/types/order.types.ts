@@ -41,6 +41,8 @@ export interface OrderRecord {
   client_synced_at?: string;
   notes?: string | null;
   items?: OrderItemRecord[];
+  items_count?: number;
+  items_loaded?: boolean;
 }
 
 export interface VoidOrderInput {

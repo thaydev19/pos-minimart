@@ -1,11 +1,11 @@
 // ============================================================================
-// Order Store: State Management for Order Filters, Per-Range Fetching & Modals
+// Order Store: Fast Per-Range Fetching, Superset Instant Slicing & Lazy Detail
 // ============================================================================
 
 import { create } from "zustand";
 import { OrderRecord, OrdersFilter, OrdersDateRange } from "../types/order.types";
 import { ordersApi } from "../api/orders.api";
-import { getOrderRangeBounds } from "../utils/order.util";
+import { filterOrdersByDateRange, getOrderRangeBounds } from "../utils/order.util";
 import { toLocalDateInputValue } from "@/utils/dateRange.util";
 
 interface CachedOrderRange {
@@ -18,6 +18,7 @@ interface OrderState {
   ordersByRangeKey: Record<string, CachedOrderRange>;
   isLoading: boolean;
   isFetchingRange: boolean;
+  isLoadingDetail: boolean;
   lastFetchedAt: number;
   filters: OrdersFilter;
 
@@ -51,13 +52,54 @@ export function getOrderRangeKey(
   return dateRange === "custom" ? `custom:${customDate}` : dateRange;
 }
 
+const CACHE_TTL_MS = 60_000;
 let activeOrdersRequestId = 0;
+
+/**
+ * Checks if a larger already-cached range (e.g. "all", "month", "week") fully
+ * covers the requested date range so tab switching can resolve in 0ms offline/locally.
+ */
+function findCoveringCachedSuperset(
+  cache: Record<string, CachedOrderRange>,
+  range: OrdersDateRange,
+  customDate: string
+): CachedOrderRange | null {
+  const now = Date.now();
+  const isFresh = (entry?: CachedOrderRange): entry is CachedOrderRange =>
+    Boolean(entry && now - entry.fetchedAt < CACHE_TTL_MS);
+
+  if (isFresh(cache.all)) {
+    return cache.all;
+  }
+
+  if (range === "all") return null;
+
+  const targetBounds = getOrderRangeBounds(range, customDate);
+  const targetStartMs = targetBounds.start?.getTime();
+  if (targetStartMs === undefined) return null;
+
+  const candidates: Array<{ key: "week" | "month"; bounds: { start?: Date } }> = [
+    { key: "week", bounds: getOrderRangeBounds("week") },
+    { key: "month", bounds: getOrderRangeBounds("month") },
+  ];
+
+  for (const cand of candidates) {
+    const entry = cache[cand.key];
+    const candStartMs = cand.bounds.start?.getTime();
+    if (isFresh(entry) && candStartMs !== undefined && candStartMs <= targetStartMs) {
+      return entry;
+    }
+  }
+
+  return null;
+}
 
 export const useOrderStore = create<OrderState>((set, get) => ({
   orders: [],
   ordersByRangeKey: {},
   isLoading: false,
   isFetchingRange: false,
+  isLoadingDetail: false,
   lastFetchedAt: 0,
   filters: {
     dateRange: "today",
@@ -77,7 +119,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     const rangeKey = getOrderRangeKey(filters.dateRange, filters.customDate);
     const cached = ordersByRangeKey[rangeKey];
 
-    if (cached && !forceRefresh && Date.now() - cached.fetchedAt < 45_000) {
+    // 1. Direct fresh cache hit -> instant 0ms switch
+    if (cached && !forceRefresh && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
       set({
         orders: cached.records,
         isLoading: false,
@@ -86,10 +129,34 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       return;
     }
 
+    // 2. Covered by an already-fetched wider range (e.g. Month/All already loaded -> Today/Yesterday/7d is instant!)
+    if (!forceRefresh) {
+      const superset = findCoveringCachedSuperset(
+        ordersByRangeKey,
+        filters.dateRange,
+        filters.customDate
+      );
+      if (superset) {
+        const sliced = filterOrdersByDateRange(
+          superset.records,
+          filters.dateRange,
+          filters.customDate
+        );
+        set((state) => ({
+          orders: sliced,
+          ordersByRangeKey: {
+            ...state.ordersByRangeKey,
+            [rangeKey]: { records: sliced, fetchedAt: superset.fetchedAt },
+          },
+          isLoading: false,
+          isFetchingRange: false,
+        }));
+        return;
+      }
+    }
+
     const requestId = ++activeOrdersRequestId;
 
-    // Show cached records immediately if available while refreshing quietly,
-    // or show loading indicator when switching to an uncached date range.
     if (cached) {
       set({
         orders: cached.records,
@@ -130,12 +197,23 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         }
 
         const updatedDetail = state.selectedOrderForDetail
-          ? records.find((o) => o.id === state.selectedOrderForDetail!.id) ??
-            state.selectedOrderForDetail
+          ? (() => {
+              const match = records.find((o) => o.id === state.selectedOrderForDetail!.id);
+              if (!match) return state.selectedOrderForDetail;
+              // Preserve already-fetched full items on the open modal
+              return state.selectedOrderForDetail!.items_loaded
+                ? { ...match, items: state.selectedOrderForDetail!.items, items_loaded: true }
+                : match;
+            })()
           : null;
         const updatedReprint = state.orderForReprint
-          ? records.find((o) => o.id === state.orderForReprint!.id) ??
-            state.orderForReprint
+          ? (() => {
+              const match = records.find((o) => o.id === state.orderForReprint!.id);
+              if (!match) return state.orderForReprint;
+              return state.orderForReprint!.items_loaded
+                ? { ...match, items: state.orderForReprint!.items, items_loaded: true }
+                : match;
+            })()
           : null;
 
         return {
@@ -220,11 +298,53 @@ export const useOrderStore = create<OrderState>((set, get) => ({
   setShiftId: (shiftId) =>
     set((state) => ({ filters: { ...state.filters, shiftId } })),
 
-  openDetail: (order) => set({ selectedOrderForDetail: order }),
-  closeDetail: () => set({ selectedOrderForDetail: null }),
+  openDetail: (order) => {
+    set({ selectedOrderForDetail: order });
+    if (order.items_loaded || (order.items && order.items.length > 0)) return;
+
+    set({ isLoadingDetail: true });
+    ordersApi
+      .getOrderById(order.id)
+      .then((full) => {
+        if (!full) return;
+        const enriched: OrderRecord = { ...full, items_loaded: true };
+        set((state) => ({
+          selectedOrderForDetail:
+            state.selectedOrderForDetail?.id === order.id
+              ? enriched
+              : state.selectedOrderForDetail,
+          orders: state.orders.map((o) => (o.id === order.id ? enriched : o)),
+          isLoadingDetail: false,
+        }));
+      })
+      .catch(() => {
+        set({ isLoadingDetail: false });
+      });
+  },
+  closeDetail: () => set({ selectedOrderForDetail: null, isLoadingDetail: false }),
 
   openVoidDialog: (order) => set({ orderForVoid: order }),
   closeVoidDialog: () => set({ orderForVoid: null }),
 
-  setReprintOrder: (order) => set({ orderForReprint: order }),
+  setReprintOrder: (order) => {
+    set({ orderForReprint: order });
+    if (!order || order.items_loaded || (order.items && order.items.length > 0)) {
+      return;
+    }
+
+    ordersApi
+      .getOrderById(order.id)
+      .then((full) => {
+        if (!full) return;
+        const enriched: OrderRecord = { ...full, items_loaded: true };
+        set((state) => ({
+          orderForReprint:
+            state.orderForReprint?.id === order.id
+              ? enriched
+              : state.orderForReprint,
+          orders: state.orders.map((o) => (o.id === order.id ? enriched : o)),
+        }));
+      })
+      .catch(() => {});
+  },
 }));

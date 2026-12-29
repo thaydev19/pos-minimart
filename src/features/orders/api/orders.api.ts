@@ -19,17 +19,20 @@ import {
 } from "../types/order.types";
 import { usePosStore } from "@/features/pos/stores/pos.store";
 
+const ORDER_LIST_SELECT =
+  "id,store_id,shift_id,cashier_id,order_number,subtotal,discount_amount,vat_amount,final_total,payment_method,cash_tendered,change_amount,status,offline_created_at,client_synced_at,notes,order_items(quantity)";
+
 async function fetchAllOrdersRowsFromSupabase(
   bounds?: { start?: Date; end?: Date }
 ): Promise<{ data: any[]; error: any }> {
-  const PAGE_SIZE = 500;
+  const PAGE_SIZE = 1000;
   const allRows: any[] = [];
   let from = 0;
 
   while (true) {
     let query = supabase
       .from("orders")
-      .select("*, order_items(*)")
+      .select(ORDER_LIST_SELECT)
       .order("offline_created_at", { ascending: false })
       .order("id", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
@@ -60,16 +63,14 @@ async function fetchAllOrdersRowsFromSupabase(
 
 export const ordersApi = {
   /**
-   * Fetches all orders with their items from Supabase for the requested date bounds
-   * using pagination so 7-day, 30-day, and all-time totals never truncate at 200/1000 rows.
+   * Fetches lightweight order rows (without full item payloads) from Supabase
+   * so switching between Today / Yesterday / 7d / 30d / All is fast and responsive.
+   * Full line items are loaded on-demand when viewing detail or reprinting a specific bill.
    */
   async fetchOrders(bounds?: { start?: Date; end?: Date }): Promise<OrderRecord[]> {
     const hasBounds = Boolean(bounds?.start || bounds?.end);
     try {
-      const [ordersRes, localProds] = await Promise.all([
-        fetchAllOrdersRowsFromSupabase(bounds),
-        offlineDb.products.toArray().catch(() => []),
-      ]);
+      const ordersRes = await fetchAllOrdersRowsFromSupabase(bounds);
 
       if (ordersRes.error) {
         console.warn("[OrdersApi] Supabase orders error, falling back to Dexie:", ordersRes.error.message);
@@ -85,51 +86,14 @@ export const ordersApi = {
         });
       }
 
-      const prodMap = new Map<string, { name_lo: string; image_url?: string }>();
-      for (const p of localProds) {
-        prodMap.set(p.id, { name_lo: p.name_lo, image_url: p.image_url });
-      }
-
       const allOrdersForDexie: LocalOrder[] = [];
-      const allItemsForDexie: LocalOrderItem[] = [];
 
       const records: OrderRecord[] = (ordersRes.data || []).map((raw) => {
-        const rawItems = (raw.order_items || []) as any[];
-        const items: OrderItemRecord[] = rawItems.map((item) => {
-          const prodInfo = prodMap.get(item.product_id);
-          const itemRecord: OrderItemRecord = {
-            id: item.id,
-            order_id: item.order_id,
-            product_id: item.product_id,
-            product_name: item.product_name || prodInfo?.name_lo || "ສິນຄ້າ",
-            product_image: prodInfo?.image_url,
-            batch_id: item.batch_id,
-            unit_name: item.unit_name,
-            conversion_rate: Number(item.conversion_rate) || 1,
-            unit_price: Number(item.unit_price) || 0,
-            quantity: Number(item.quantity) || 0,
-            subtotal_price: Number(item.subtotal_price) || 0,
-            discount_amount: Number(item.discount_amount) || 0,
-            total_price: Number(item.total_price) || 0,
-          };
-
-          allItemsForDexie.push({
-            id: item.id,
-            order_id: item.order_id,
-            product_id: item.product_id,
-            batch_id: item.batch_id || undefined,
-            product_name: itemRecord.product_name || "ສິນຄ້າ",
-            unit_name: item.unit_name,
-            conversion_rate: itemRecord.conversion_rate,
-            unit_price: itemRecord.unit_price,
-            quantity: itemRecord.quantity,
-            subtotal_price: itemRecord.subtotal_price,
-            discount_amount: itemRecord.discount_amount,
-            total_price: itemRecord.total_price,
-          });
-
-          return itemRecord;
-        });
+        const rawItems = (raw.order_items || []) as Array<{ quantity?: number }>;
+        const itemsCount = rawItems.reduce(
+          (sum, it) => sum + (Number(it.quantity) || 0),
+          0
+        );
 
         const orderRecord: OrderRecord = {
           id: raw.id,
@@ -149,7 +113,9 @@ export const ordersApi = {
           offline_created_at: raw.offline_created_at,
           client_synced_at: raw.client_synced_at,
           notes: raw.notes,
-          items,
+          items: [],
+          items_count: itemsCount,
+          items_loaded: false,
         };
 
         allOrdersForDexie.push({
@@ -175,20 +141,10 @@ export const ordersApi = {
         return orderRecord;
       });
 
-      // Upsert fetched orders into Dexie cache without wiping unrelated cached orders
+      // Background upsert of latest orders into Dexie for offline availability
       if (allOrdersForDexie.length > 0) {
-        const ordersToCache = allOrdersForDexie.slice(0, 500);
-        const cachedIds = new Set(ordersToCache.map((o) => o.id));
-        const itemsToCache = allItemsForDexie.filter((it) => cachedIds.has(it.order_id));
-
-        offlineDb
-          .transaction("rw", [offlineDb.orders, offlineDb.order_items], async () => {
-            await offlineDb.orders.bulkPut(ordersToCache);
-            if (itemsToCache.length > 0) {
-              await offlineDb.order_items.bulkPut(itemsToCache);
-            }
-          })
-          .catch(console.error);
+        const ordersToCache = allOrdersForDexie.slice(0, 300);
+        offlineDb.orders.bulkPut(ordersToCache).catch(console.error);
       }
 
       return records;

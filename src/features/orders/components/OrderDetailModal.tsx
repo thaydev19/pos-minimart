@@ -19,6 +19,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { OrderRecord } from "../types/order.types";
+import { ordersApi } from "../api/orders.api";
 import { formatLak } from "@/utils/formatLakCurrency";
 import { formatReceiptDateTime } from "../utils/order.util";
 import {
@@ -65,24 +66,33 @@ export function OrderDetailModal({
         return;
       }
 
+      let resolvedOrder = order;
+      if (
+        (!resolvedOrder.items || resolvedOrder.items.length === 0) &&
+        resolvedOrder.items_loaded === false
+      ) {
+        const fetched = await ordersApi.getOrderById(resolvedOrder.id);
+        if (fetched) resolvedOrder = fetched;
+      }
+
       const receiptData = {
-        orderNumber: order.order_number,
-        dateTime: new Date(order.offline_created_at || Date.now()).toLocaleString("en-GB"),
-        cashierName: order.cashier_name || "ພະນັກງານເກັບເງິນ",
-        items: (order.items || []).map((it) => ({
+        orderNumber: resolvedOrder.order_number,
+        dateTime: new Date(resolvedOrder.offline_created_at || Date.now()).toLocaleString("en-GB"),
+        cashierName: resolvedOrder.cashier_name || "ພະນັກງານເກັບເງິນ",
+        items: (resolvedOrder.items || []).map((it) => ({
           name: it.product_name || "ສິນຄ້າ",
           unitName: it.unit_name || "ອັນ",
           qty: it.quantity,
           unitPrice: it.unit_price,
           totalPrice: it.total_price,
         })),
-        subtotal: order.subtotal,
-        discountAmount: order.discount_amount,
-        vatAmount: order.vat_amount,
-        finalTotal: order.final_total,
-        paymentMethod: order.payment_method,
-        cashTendered: order.cash_tendered,
-        changeAmount: order.change_amount,
+        subtotal: resolvedOrder.subtotal,
+        discountAmount: resolvedOrder.discount_amount,
+        vatAmount: resolvedOrder.vat_amount,
+        finalTotal: resolvedOrder.final_total,
+        paymentMethod: resolvedOrder.payment_method,
+        cashTendered: resolvedOrder.cash_tendered,
+        changeAmount: resolvedOrder.change_amount,
         storeName: DEFAULT_STORE.name_lo,
         storeBranch: DEFAULT_STORE.branch,
         storeTel: DEFAULT_STORE.phone,
@@ -158,26 +168,33 @@ export function OrderDetailModal({
             </div>
 
             <div className="rounded-2xl border border-slate-200/90 divide-y divide-slate-100 bg-white overflow-hidden shadow-2xs">
-              {(order.items || []).map((item, idx) => (
-                <div
-                  key={item.id || idx}
-                  className="p-3.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/50 transition-colors"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-extrabold text-slate-900 leading-tight">
-                      {item.product_name || "ສິນຄ້າ"}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                      {item.quantity} {item.unit_name} x {formatLak(item.unit_price, false)} ₭
-                      {item.conversion_rate > 1 && ` (x${item.conversion_rate})`}
-                    </div>
-                  </div>
-
-                  <div className="text-right font-black text-slate-900 text-sm tabular-nums">
-                    {formatLak(item.total_price)}
-                  </div>
+              {(!order.items || order.items.length === 0) && order.items_loaded === false ? (
+                <div className="flex items-center justify-center gap-2 py-6 text-xs font-semibold text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                  <span>ກຳລັງໂຫຼດລາຍການສິນຄ້າ...</span>
                 </div>
-              ))}
+              ) : (
+                (order.items || []).map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="p-3.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/50 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-extrabold text-slate-900 leading-tight">
+                        {item.product_name || "ສິນຄ້າ"}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                        {item.quantity} {item.unit_name} x {formatLak(item.unit_price, false)} ₭
+                        {item.conversion_rate > 1 && ` (x${item.conversion_rate})`}
+                      </div>
+                    </div>
+
+                    <div className="text-right font-black text-slate-900 text-sm tabular-nums">
+                      {formatLak(item.total_price)}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 

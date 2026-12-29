@@ -37,7 +37,10 @@ const MobileOrderCard = memo(function MobileOrderCard({ o }: { o: OrderRecord })
     ORDER_STATUS_CONFIG[o.status] || ORDER_STATUS_CONFIG.completed;
   const paymentCfg =
     ORDER_PAYMENT_METHODS[o.payment_method] || ORDER_PAYMENT_METHODS.cash;
-  const itemCount = (o.items || []).reduce((sum, i) => sum + i.quantity, 0);
+  const itemCount =
+    typeof o.items_count === "number"
+      ? o.items_count
+      : (o.items || []).reduce((sum, i) => sum + i.quantity, 0);
 
   return (
     <div
@@ -150,7 +153,10 @@ const OrderTableRow = memo(function OrderTableRow({ o }: { o: OrderRecord }) {
     ORDER_STATUS_CONFIG[o.status] || ORDER_STATUS_CONFIG.completed;
   const paymentCfg =
     ORDER_PAYMENT_METHODS[o.payment_method] || ORDER_PAYMENT_METHODS.cash;
-  const itemCount = (o.items || []).reduce((sum, i) => sum + i.quantity, 0);
+  const itemCount =
+    typeof o.items_count === "number"
+      ? o.items_count
+      : (o.items || []).reduce((sum, i) => sum + i.quantity, 0);
 
   return (
     <tr

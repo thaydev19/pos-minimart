@@ -262,18 +262,29 @@ function buildDashboardSnapshot(
   };
 }
 
+const DASHBOARD_ORDER_SELECT =
+  "id,order_number,final_total,payment_method,cash_tendered,status,offline_created_at,order_items(product_id,quantity,conversion_rate,total_price)";
+
+const CATALOG_CACHE_TTL_MS = 180_000;
+let cachedCatalogSnapshot: {
+  products: any[];
+  batches: any[];
+  latestOrders: any[];
+  fetchedAt: number;
+} | null = null;
+
 async function fetchAllCompletedOrdersForDashboard(
   startDateIso: string,
   endDateIso?: string
 ): Promise<{ data: any[]; error: any }> {
-  const PAGE_SIZE = 500;
+  const PAGE_SIZE = 1000;
   const allRows: any[] = [];
   let from = 0;
 
   while (true) {
     let query = supabase
       .from("orders")
-      .select("*, order_items(*)")
+      .select(DASHBOARD_ORDER_SELECT)
       .gte("offline_created_at", startDateIso)
       .eq("status", "completed")
       .order("offline_created_at", { ascending: false })
@@ -309,7 +320,7 @@ async function fetchAllProductsForDashboard(): Promise<any[]> {
   while (true) {
     const { data, error } = await supabase
       .from("products")
-      .select("id, name_lo, cost_price, image_url, base_unit")
+      .select("id,name_lo,cost_price,image_url,base_unit")
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
 
@@ -322,7 +333,62 @@ async function fetchAllProductsForDashboard(): Promise<any[]> {
   return allRows;
 }
 
+async function getDashboardReferenceData(forceRefresh: boolean): Promise<{
+  products: any[];
+  batches: any[];
+  latestOrders: any[];
+}> {
+  if (
+    !forceRefresh &&
+    cachedCatalogSnapshot &&
+    Date.now() - cachedCatalogSnapshot.fetchedAt < CATALOG_CACHE_TTL_MS
+  ) {
+    return cachedCatalogSnapshot;
+  }
+
+  const [latestOrdersRes, products, batchesRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select(DASHBOARD_ORDER_SELECT)
+      .order("offline_created_at", { ascending: false })
+      .limit(6),
+    fetchAllProductsForDashboard(),
+    supabase
+      .from("product_batches")
+      .select("id,product_id,batch_number,expiry_date,quantity_on_hand")
+      .gt("quantity_on_hand", 0)
+      .order("expiry_date", { ascending: true })
+      .limit(500),
+  ]);
+
+  cachedCatalogSnapshot = {
+    products,
+    batches: batchesRes.data || [],
+    latestOrders: latestOrdersRes.data || [],
+    fetchedAt: Date.now(),
+  };
+
+  return cachedCatalogSnapshot;
+}
+
 export const dashboardApi = {
+  buildSnapshotFromOrders(
+    orders: any[],
+    range: DashboardTimeRange
+  ): DashboardStatsPayload | null {
+    if (!cachedCatalogSnapshot) return null;
+    const fallbackOrders =
+      range === "today" && orders.length === 0
+        ? cachedCatalogSnapshot.latestOrders
+        : [];
+    return buildDashboardSnapshot(
+      orders,
+      cachedCatalogSnapshot.products,
+      cachedCatalogSnapshot.batches,
+      range,
+      fallbackOrders
+    );
+  },
   async fetchDashboardStatsFromDexie(
     range: DashboardTimeRange,
     customDate?: string
@@ -380,43 +446,57 @@ export const dashboardApi = {
     }
   },
 
-  async fetchDashboardStats(
+  async fetchDashboardStatsWithRaw(
     range: DashboardTimeRange,
-    customDate?: string
-  ): Promise<DashboardStatsPayload> {
+    customDate?: string,
+    forceRefresh: boolean = false
+  ): Promise<{ stats: DashboardStatsPayload; rawOrders: any[] }> {
     const { start, end } = getDateBoundsForRange(range, customDate);
     const startDateIso = start.toISOString();
 
     try {
-      const [ordersRes, latestOrdersRes, products, batchesRes] = await Promise.all([
+      const [ordersRes, refData] = await Promise.all([
         fetchAllCompletedOrdersForDashboard(startDateIso, end?.toISOString()),
-        supabase
-          .from("orders")
-          .select("*, order_items(*)")
-          .order("offline_created_at", { ascending: false })
-          .limit(6),
-        fetchAllProductsForDashboard(),
-        supabase
-          .from("product_batches")
-          .select("*")
-          .gt("quantity_on_hand", 0)
-          .order("expiry_date", { ascending: true }),
+        getDashboardReferenceData(forceRefresh),
       ]);
 
       if (ordersRes.error) {
-        return this.fetchDashboardStatsFromDexie(range, customDate);
+        const stats = await this.fetchDashboardStatsFromDexie(range, customDate);
+        return { stats, rawOrders: [] };
       }
 
       const orders = ordersRes.data || [];
       const fallbackOrders =
-        range === "today" && orders.length === 0 ? latestOrdersRes.data || [] : [];
-      const batches = batchesRes.data || [];
+        range === "today" && orders.length === 0 ? refData.latestOrders : [];
 
-      return buildDashboardSnapshot(orders, products, batches, range, fallbackOrders);
+      return {
+        stats: buildDashboardSnapshot(
+          orders,
+          refData.products,
+          refData.batches,
+          range,
+          fallbackOrders
+        ),
+        rawOrders: orders,
+      };
     } catch (err) {
       console.error("[DashboardApi] fetchDashboardStats failed:", err);
-      return this.fetchDashboardStatsFromDexie(range, customDate);
+      const stats = await this.fetchDashboardStatsFromDexie(range, customDate);
+      return { stats, rawOrders: [] };
     }
+  },
+
+  async fetchDashboardStats(
+    range: DashboardTimeRange,
+    customDate?: string,
+    forceRefresh: boolean = false
+  ): Promise<DashboardStatsPayload> {
+    const { stats } = await this.fetchDashboardStatsWithRaw(
+      range,
+      customDate,
+      forceRefresh
+    );
+    return stats;
   },
 };
 

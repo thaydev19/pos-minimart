@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useOrders } from "../hooks/useOrders";
 import { useOrderStore } from "../stores/order.store";
+import { ordersApi } from "../api/orders.api";
 import { OrderSummaryCards } from "../components/OrderSummaryCards";
 import { OrdersTable } from "../components/OrdersTable";
 import { triggerHapticFeedback } from "@/utils/haptics";
@@ -76,11 +77,20 @@ export function OrdersPage() {
     triggerHapticFeedback(30);
 
     try {
+      let resolvedOrder = orderForReprint;
+      if (
+        (!resolvedOrder.items || resolvedOrder.items.length === 0) &&
+        resolvedOrder.items_loaded === false
+      ) {
+        const fetched = await ordersApi.getOrderById(resolvedOrder.id);
+        if (fetched) resolvedOrder = fetched;
+      }
+
       const receiptData: ReceiptData = {
-        orderNumber: orderForReprint.order_number,
-        dateTime: formatReceiptDateTime(orderForReprint.offline_created_at),
-        cashierName: orderForReprint.cashier_name || "ພະນັກງານຂາຍ",
-        items: (orderForReprint.items || []).map((item) => ({
+        orderNumber: resolvedOrder.order_number,
+        dateTime: formatReceiptDateTime(resolvedOrder.offline_created_at),
+        cashierName: resolvedOrder.cashier_name || "ພະນັກງານຂາຍ",
+        items: (resolvedOrder.items || []).map((item) => ({
           name: item.product_name || "ສິນຄ້າ",
           unitName: item.unit_name || "ອັນ",
           qty: item.quantity,
@@ -88,13 +98,13 @@ export function OrdersPage() {
           totalPrice: item.total_price,
           discountAmount: item.discount_amount,
         })),
-        subtotal: orderForReprint.subtotal,
-        discountAmount: orderForReprint.discount_amount,
-        vatAmount: orderForReprint.vat_amount,
-        finalTotal: orderForReprint.final_total,
-        paymentMethod: orderForReprint.payment_method,
-        cashTendered: orderForReprint.cash_tendered,
-        changeAmount: orderForReprint.change_amount,
+        subtotal: resolvedOrder.subtotal,
+        discountAmount: resolvedOrder.discount_amount,
+        vatAmount: resolvedOrder.vat_amount,
+        finalTotal: resolvedOrder.final_total,
+        paymentMethod: resolvedOrder.payment_method,
+        cashTendered: resolvedOrder.cash_tendered,
+        changeAmount: resolvedOrder.change_amount,
         storeName: DEFAULT_STORE.name_lo,
         storeBranch: DEFAULT_STORE.branch,
         storeTel: DEFAULT_STORE.phone,

@@ -7,6 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { usePosStore } from "@/features/pos/stores/pos.store";
 import { useInventoryStore } from "@/features/inventory/stores/inventory.store";
 import { useOrderStore } from "@/features/orders/stores/order.store";
+import { useDashboardStore } from "@/features/dashboard/stores/dashboard.store";
 
 export const QUERY_KEYS = {
   products: ["products"] as const,
@@ -57,6 +58,7 @@ export async function invalidateCategories(queryClient: QueryClient): Promise<vo
 export async function invalidateOrders(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.orders });
   useOrderStore.getState().loadOrders(true).catch(() => {});
+  useDashboardStore.getState().loadDashboardStats(true).catch(() => {});
 }
 
 /**
@@ -101,6 +103,7 @@ export async function clearCacheAndRefetchAll(queryClient: QueryClient): Promise
   await Promise.all([
     useInventoryStore.getState().loadInventory().catch(() => {}),
     useOrderStore.getState().loadOrders(true).catch(() => {}),
+    useDashboardStore.getState().loadDashboardStats(true).catch(() => {}),
     usePosStore.getState().loadCatalog().catch(() => {}),
   ]);
 }

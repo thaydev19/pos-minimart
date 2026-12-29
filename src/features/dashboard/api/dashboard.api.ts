@@ -80,6 +80,16 @@ function buildDashboardSnapshot(
     if (o.payment_method === "cash") {
       cashTotal += orderTotal;
       cashCount++;
+    } else if (o.payment_method === "mixed") {
+      const cashPortion = Math.min(
+        orderTotal,
+        Math.max(0, Number(o.cash_tendered) || 0)
+      );
+      const transferPortion = Math.max(0, orderTotal - cashPortion);
+      cashTotal += cashPortion;
+      transferTotal += transferPortion;
+      if (cashPortion > 0) cashCount++;
+      if (transferPortion > 0) transferCount++;
     } else {
       transferTotal += orderTotal;
       transferCount++;
@@ -252,6 +262,66 @@ function buildDashboardSnapshot(
   };
 }
 
+async function fetchAllCompletedOrdersForDashboard(
+  startDateIso: string,
+  endDateIso?: string
+): Promise<{ data: any[]; error: any }> {
+  const PAGE_SIZE = 500;
+  const allRows: any[] = [];
+  let from = 0;
+
+  while (true) {
+    let query = supabase
+      .from("orders")
+      .select("*, order_items(*)")
+      .gte("offline_created_at", startDateIso)
+      .eq("status", "completed")
+      .order("offline_created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (endDateIso) {
+      query = query.lt("offline_created_at", endDateIso);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: allRows, error };
+    }
+
+    const batch = data || [];
+    allRows.push(...batch);
+
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return { data: allRows, error: null };
+}
+
+async function fetchAllProductsForDashboard(): Promise<any[]> {
+  const PAGE_SIZE = 1000;
+  const allRows: any[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id, name_lo, cost_price, image_url, base_unit")
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error || !data) break;
+    allRows.push(...data);
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
 export const dashboardApi = {
   async fetchDashboardStatsFromDexie(
     range: DashboardTimeRange,
@@ -318,26 +388,14 @@ export const dashboardApi = {
     const startDateIso = start.toISOString();
 
     try {
-      let ordersQuery = supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .gte("offline_created_at", startDateIso)
-        .eq("status", "completed");
-
-      if (end) {
-        ordersQuery = ordersQuery.lt("offline_created_at", end.toISOString());
-      }
-
-      const [ordersRes, latestOrdersRes, productsRes, batchesRes] = await Promise.all([
-        ordersQuery,
+      const [ordersRes, latestOrdersRes, products, batchesRes] = await Promise.all([
+        fetchAllCompletedOrdersForDashboard(startDateIso, end?.toISOString()),
         supabase
           .from("orders")
           .select("*, order_items(*)")
           .order("offline_created_at", { ascending: false })
           .limit(6),
-        supabase
-          .from("products")
-          .select("id, name_lo, cost_price, image_url, base_unit"),
+        fetchAllProductsForDashboard(),
         supabase
           .from("product_batches")
           .select("*")
@@ -352,7 +410,6 @@ export const dashboardApi = {
       const orders = ordersRes.data || [];
       const fallbackOrders =
         range === "today" && orders.length === 0 ? latestOrdersRes.data || [] : [];
-      const products = productsRes.data || [];
       const batches = batchesRes.data || [];
 
       return buildDashboardSnapshot(orders, products, batches, range, fallbackOrders);

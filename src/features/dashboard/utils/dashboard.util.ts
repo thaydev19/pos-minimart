@@ -12,7 +12,7 @@ export function getDateBoundsForRange(
   const { start, end } = getDateRangeBounds(range, {
     customDate,
     weekLookbackDays: 6,
-    monthMode: "calendar_month",
+    monthMode: "rolling_30_days",
   });
   return {
     start: start || new Date(new Date().setHours(0, 0, 0, 0)),

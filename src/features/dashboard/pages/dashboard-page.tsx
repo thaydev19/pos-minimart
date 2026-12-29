@@ -22,6 +22,7 @@ import {
   Wallet,
   QrCode,
   Calendar,
+  Loader2,
 } from "lucide-react";
 import { useDashboardStore } from "../stores/dashboard.store";
 import { DashboardTimeRange, DashboardRecentOrder } from "../types/dashboard.types";
@@ -204,8 +205,23 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {/* Subtle loading banner when switching Dashboard time range on slow networks */}
+      {isLoading && (
+        <div
+          className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/90 px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs"
+          aria-live="polite"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600 shrink-0" />
+          <span>ກຳລັງໂຫຼດສະຖິຕິຕາມຊ່ວງເວລາທີ່ເລືອກ...</span>
+        </div>
+      )}
+
       {/* 2. Primary Financial Metrics: Revenue, Cost, Gross Profit, Profit Margin (2x2 on Phone, 4-col on Desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+      <div
+        className={`grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 transition-opacity duration-200 ${
+          isLoading ? "opacity-65" : "opacity-100"
+        }`}
+      >
         {/* Total Revenue */}
         <div className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-white p-3 sm:p-4 shadow-2xs min-w-0">
           <div className="flex items-start justify-between gap-1.5">
@@ -283,7 +299,11 @@ export function DashboardPage() {
       </div>
 
       {/* 3. Secondary Metrics: Payment Method Breakdown & FEFO Alert Highlights */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 transition-opacity duration-200 ${
+          isLoading ? "opacity-65" : "opacity-100"
+        }`}
+      >
         {/* Cash Payment Stat */}
         <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs flex items-center justify-between">
           <div className="flex items-center gap-3">

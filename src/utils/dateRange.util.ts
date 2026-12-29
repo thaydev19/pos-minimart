@@ -73,10 +73,10 @@ export function getDateRangeBounds(
     return { start };
   }
 
-  // month
+  // month (rolling_30_days = today + 29 prior days = 30 calendar days total)
   if (options?.monthMode === "rolling_30_days") {
     const start = new Date(todayStart);
-    start.setDate(start.getDate() - 30);
+    start.setDate(start.getDate() - 29);
     return { start };
   }
 

@@ -5,6 +5,17 @@
 import { OrderRecord, OrderKPIs, OrdersDateRange } from "../types/order.types";
 import { getDateRangeBounds } from "@/utils/dateRange.util";
 
+export function getOrderRangeBounds(
+  range: OrdersDateRange,
+  customDate?: string
+): { start?: Date; end?: Date } {
+  return getDateRangeBounds(range, {
+    customDate,
+    weekLookbackDays: 6,
+    monthMode: "rolling_30_days",
+  });
+}
+
 /**
  * Filters orders by date range preset or specific custom date (YYYY-MM-DD).
  */
@@ -15,11 +26,7 @@ export function filterOrdersByDateRange(
 ): OrderRecord[] {
   if (range === "all") return orders;
 
-  const { start, end } = getDateRangeBounds(range, {
-    customDate,
-    weekLookbackDays: 7,
-    monthMode: "rolling_30_days",
-  });
+  const { start, end } = getOrderRangeBounds(range, customDate);
 
   const startMs = start?.getTime();
   const endMs = end?.getTime();
@@ -33,7 +40,7 @@ export function filterOrdersByDateRange(
 }
 
 /**
- * Computes top summary KPIs for orders.
+ * Computes top summary KPIs for orders (accurately splitting mixed cash + LAO QR orders).
  */
 export function computeOrderKPIs(orders: OrderRecord[]): OrderKPIs {
   let totalRevenue = 0;
@@ -45,15 +52,23 @@ export function computeOrderKPIs(orders: OrderRecord[]): OrderKPIs {
   for (const o of orders) {
     if (o.status === "completed") {
       completedOrderCount++;
-      totalRevenue += o.final_total;
+      const orderTotal = Number(o.final_total) || 0;
+      totalRevenue += orderTotal;
 
       if (o.payment_method === "cash") {
-        cashRevenue += o.final_total;
+        cashRevenue += orderTotal;
+      } else if (o.payment_method === "mixed") {
+        const cashPortion = Math.min(
+          orderTotal,
+          Math.max(0, Number(o.cash_tendered) || 0)
+        );
+        cashRevenue += cashPortion;
+        transferRevenue += Math.max(0, orderTotal - cashPortion);
       } else if (
         o.payment_method === "transfer" ||
         (o.payment_method as string) === "lao_qr"
       ) {
-        transferRevenue += o.final_total;
+        transferRevenue += orderTotal;
       }
     } else if (o.status === "cancelled") {
       cancelledOrderCount++;

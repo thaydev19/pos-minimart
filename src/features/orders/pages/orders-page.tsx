@@ -15,6 +15,7 @@ import {
   X,
   Ban,
   Calendar,
+  Loader2,
 } from "lucide-react";
 import { useOrders } from "../hooks/useOrders";
 import { useOrderStore } from "../stores/order.store";
@@ -51,7 +52,7 @@ const ShiftsPage = dynamic(
 
 export function OrdersPage() {
   const [activeTab, setActiveTab] = useState<"orders" | "shifts">("orders");
-  const { orders, totalCount, kpis, isLoading, refresh } = useOrders();
+  const { orders, totalCount, kpis, isLoading, isFetchingRange, refresh } = useOrders();
 
   const filters = useOrderStore((s) => s.filters);
   const setDateRange = useOrderStore((s) => s.setDateRange);
@@ -177,7 +178,7 @@ export function OrdersPage() {
       ) : (
         <>
           {/* Orders Top Summary KPIs */}
-          <OrderSummaryCards kpis={kpis} />
+          <OrderSummaryCards kpis={kpis} isLoading={isFetchingRange} />
 
           {/* Orders Filter & Search Toolbar (Compact for small POS screens) */}
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-zinc-200/80 shadow-2xs select-none touch-manipulation">
@@ -278,11 +279,33 @@ export function OrdersPage() {
                   <span>ວັນທີ</span>
                 </button>
               )}
+
+              {isFetchingRange && (
+                <div
+                  className="flex items-center gap-1 px-2 text-[11px] font-bold text-emerald-700 whitespace-nowrap shrink-0"
+                  aria-live="polite"
+                >
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                  <span className="hidden sm:inline">ກຳລັງໂຫຼດ...</span>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Orders Table */}
-          <OrdersTable orders={orders} isLoading={isLoading} />
+          <div
+            className={`relative transition-opacity duration-200 ${
+              isFetchingRange && orders.length > 0 ? "opacity-60" : "opacity-100"
+            }`}
+          >
+            {isFetchingRange && (
+              <div className="mb-2 flex items-center justify-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/90 px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600 shrink-0" />
+                <span>ກຳລັງໂຫຼດຂໍ້ມູນບິນຕາມຊ່ວງເວລາທີ່ເລືອກ...</span>
+              </div>
+            )}
+            <OrdersTable orders={orders} isLoading={isLoading} />
+          </div>
 
           {/* Touch-Friendly Order Details Modal & Void Dialog (mounted only when active) */}
           {selectedOrderForDetail && (

@@ -1,16 +1,23 @@
 // ============================================================================
-// Order Store: State Management for Order Filters, Details & Void Modal
+// Order Store: State Management for Order Filters, Per-Range Fetching & Modals
 // ============================================================================
 
 import { create } from "zustand";
 import { OrderRecord, OrdersFilter, OrdersDateRange } from "../types/order.types";
 import { ordersApi } from "../api/orders.api";
-import { parseLocalDateBounds, toLocalDateInputValue } from "@/utils/dateRange.util";
+import { getOrderRangeBounds } from "../utils/order.util";
+import { toLocalDateInputValue } from "@/utils/dateRange.util";
+
+interface CachedOrderRange {
+  records: OrderRecord[];
+  fetchedAt: number;
+}
 
 interface OrderState {
   orders: OrderRecord[];
-  customOrdersByDate: Record<string, OrderRecord[]>;
+  ordersByRangeKey: Record<string, CachedOrderRange>;
   isLoading: boolean;
+  isFetchingRange: boolean;
   lastFetchedAt: number;
   filters: OrdersFilter;
 
@@ -37,10 +44,20 @@ interface OrderState {
   setReprintOrder: (order: OrderRecord | null) => void;
 }
 
+export function getOrderRangeKey(
+  dateRange: OrdersDateRange,
+  customDate: string
+): string {
+  return dateRange === "custom" ? `custom:${customDate}` : dateRange;
+}
+
+let activeOrdersRequestId = 0;
+
 export const useOrderStore = create<OrderState>((set, get) => ({
   orders: [],
-  customOrdersByDate: {},
+  ordersByRangeKey: {},
   isLoading: false,
+  isFetchingRange: false,
   lastFetchedAt: 0,
   filters: {
     dateRange: "today",
@@ -56,55 +73,86 @@ export const useOrderStore = create<OrderState>((set, get) => ({
   orderForReprint: null,
 
   loadOrders: async (forceRefresh = false) => {
-    const { orders, lastFetchedAt } = get();
-    const isFresh =
-      !forceRefresh &&
-      lastFetchedAt > 0 &&
-      Date.now() - lastFetchedAt < 45_000;
-    if (isFresh) return;
+    const { filters, ordersByRangeKey } = get();
+    const rangeKey = getOrderRangeKey(filters.dateRange, filters.customDate);
+    const cached = ordersByRangeKey[rangeKey];
 
-    if (lastFetchedAt === 0 && orders.length === 0) {
-      set({ isLoading: true });
+    if (cached && !forceRefresh && Date.now() - cached.fetchedAt < 45_000) {
+      set({
+        orders: cached.records,
+        isLoading: false,
+        isFetchingRange: false,
+      });
+      return;
     }
 
-    // Fetch authoritative orders (falls back to Dexie automatically only on network error)
+    const requestId = ++activeOrdersRequestId;
+
+    // Show cached records immediately if available while refreshing quietly,
+    // or show loading indicator when switching to an uncached date range.
+    if (cached) {
+      set({
+        orders: cached.records,
+        isLoading: false,
+        isFetchingRange: true,
+      });
+    } else {
+      set({
+        isLoading: true,
+        isFetchingRange: true,
+      });
+    }
+
     try {
-      const { filters } = get();
-      const customBounds =
-        filters.dateRange === "custom"
-          ? parseLocalDateBounds(filters.customDate)
+      const bounds =
+        filters.dateRange === "all"
+          ? undefined
+          : getOrderRangeBounds(filters.dateRange, filters.customDate);
+
+      const records = await ordersApi.fetchOrders(bounds);
+      const now = Date.now();
+
+      set((state) => {
+        const nextCache: Record<string, CachedOrderRange> = {
+          ...state.ordersByRangeKey,
+          [rangeKey]: { records, fetchedAt: now },
+        };
+
+        const currentKey = getOrderRangeKey(
+          state.filters.dateRange,
+          state.filters.customDate
+        );
+        const isLatestActive =
+          requestId === activeOrdersRequestId && currentKey === rangeKey;
+
+        if (!isLatestActive) {
+          return { ordersByRangeKey: nextCache };
+        }
+
+        const updatedDetail = state.selectedOrderForDetail
+          ? records.find((o) => o.id === state.selectedOrderForDetail!.id) ??
+            state.selectedOrderForDetail
+          : null;
+        const updatedReprint = state.orderForReprint
+          ? records.find((o) => o.id === state.orderForReprint!.id) ??
+            state.orderForReprint
           : null;
 
-      const [records, customRecords] = await Promise.all([
-        ordersApi.fetchOrders(),
-        customBounds ? ordersApi.fetchOrders(customBounds) : Promise.resolve(null),
-      ]);
-
-      set((state) => ({
-        orders: records,
-        customOrdersByDate:
-          customRecords && filters.dateRange === "custom"
-            ? { ...state.customOrdersByDate, [filters.customDate]: customRecords }
-            : state.customOrdersByDate,
-        isLoading: false,
-        lastFetchedAt: Date.now(),
-      }));
-
-      const lookupSource = customRecords || records;
-      // Refresh detail / reprint views if open
-      const currentDetail = get().selectedOrderForDetail;
-      if (currentDetail) {
-        const updated = lookupSource.find((o) => o.id === currentDetail.id);
-        if (updated) set({ selectedOrderForDetail: updated });
-      }
-      const currentReprint = get().orderForReprint;
-      if (currentReprint) {
-        const updated = lookupSource.find((o) => o.id === currentReprint.id);
-        if (updated) set({ orderForReprint: updated });
-      }
+        return {
+          orders: records,
+          ordersByRangeKey: nextCache,
+          isLoading: false,
+          isFetchingRange: false,
+          lastFetchedAt: now,
+          selectedOrderForDetail: updatedDetail,
+          orderForReprint: updatedReprint,
+        };
+      });
     } catch (err) {
       console.error("[useOrderStore] loadOrders failed:", err);
-      set({ isLoading: false });
+      if (requestId === activeOrdersRequestId) {
+        set({ isLoading: false, isFetchingRange: false });
+      }
     }
   },
 
@@ -120,14 +168,17 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         };
       };
 
-      const nextCustomByDate: Record<string, OrderRecord[]> = {};
-      for (const [k, arr] of Object.entries(state.customOrdersByDate)) {
-        nextCustomByDate[k] = arr.map(updateOrder);
+      const nextOrdersByRangeKey: Record<string, CachedOrderRange> = {};
+      for (const [k, entry] of Object.entries(state.ordersByRangeKey)) {
+        nextOrdersByRangeKey[k] = {
+          ...entry,
+          records: entry.records.map(updateOrder),
+        };
       }
 
       return {
         orders: state.orders.map(updateOrder),
-        customOrdersByDate: nextCustomByDate,
+        ordersByRangeKey: nextOrdersByRangeKey,
         selectedOrderForDetail: state.selectedOrderForDetail
           ? updateOrder(state.selectedOrderForDetail)
           : null,
@@ -143,6 +194,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       return;
     }
     set((state) => ({ filters: { ...state.filters, dateRange: range } }));
+    get().loadOrders();
   },
 
   setCustomDate: (dateStr) => {
@@ -153,23 +205,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         customDate: dateStr,
       },
     }));
-
-    const bounds = parseLocalDateBounds(dateStr);
-    if (!bounds) return;
-
-    ordersApi
-      .fetchOrders(bounds)
-      .then((records) => {
-        set((state) => ({
-          customOrdersByDate: {
-            ...state.customOrdersByDate,
-            [dateStr]: records,
-          },
-        }));
-      })
-      .catch((err) => {
-        console.warn("[useOrderStore] setCustomDate fetch failed:", err);
-      });
+    get().loadOrders();
   },
 
   setPaymentMethod: (method) =>
@@ -192,4 +228,3 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
   setReprintOrder: (order) => set({ orderForReprint: order }),
 }));
-

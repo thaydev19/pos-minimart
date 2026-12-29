@@ -5,13 +5,14 @@
 // ============================================================================
 
 import { useEffect, useMemo } from "react";
-import { useOrderStore } from "../stores/order.store";
+import { useOrderStore, getOrderRangeKey } from "../stores/order.store";
 import { filterOrdersByDateRange, computeOrderKPIs } from "../utils/order.util";
 
 export function useOrders() {
   const orders = useOrderStore((s) => s.orders);
-  const customOrdersByDate = useOrderStore((s) => s.customOrdersByDate);
+  const ordersByRangeKey = useOrderStore((s) => s.ordersByRangeKey);
   const isLoading = useOrderStore((s) => s.isLoading);
+  const isFetchingRange = useOrderStore((s) => s.isFetchingRange);
   const filters = useOrderStore((s) => s.filters);
   const loadOrders = useOrderStore((s) => s.loadOrders);
 
@@ -19,10 +20,8 @@ export function useOrders() {
     loadOrders();
   }, [loadOrders]);
 
-  const sourceOrders =
-    filters.dateRange === "custom"
-      ? customOrdersByDate[filters.customDate] ?? orders
-      : orders;
+  const activeRangeKey = getOrderRangeKey(filters.dateRange, filters.customDate);
+  const sourceOrders = ordersByRangeKey[activeRangeKey]?.records ?? orders;
 
   const filteredOrders = useMemo(() => {
     // 1. Date Range
@@ -38,12 +37,17 @@ export function useOrders() {
     }
 
     // 3. Payment Method
-    if (filters.paymentMethod !== "all") {
+    const paymentFilter = filters.paymentMethod;
+    if (paymentFilter !== "all") {
       result = result.filter((o) => {
-        if (filters.paymentMethod === "lao_qr" || filters.paymentMethod === "transfer") {
-          return o.payment_method === "transfer" || (o.payment_method as string) === "lao_qr";
+        if (paymentFilter === "lao_qr" || paymentFilter === "transfer") {
+          return (
+            o.payment_method === "transfer" ||
+            (o.payment_method as string) === "lao_qr" ||
+            o.payment_method === "mixed"
+          );
         }
-        return o.payment_method === filters.paymentMethod;
+        return o.payment_method === "cash" || o.payment_method === "mixed";
       });
     }
 
@@ -70,9 +74,10 @@ export function useOrders() {
 
   return {
     orders: filteredOrders,
-    totalCount: orders.length,
+    totalCount: sourceOrders.length,
     kpis,
     isLoading,
+    isFetchingRange,
     refresh: loadOrders,
   };
 }

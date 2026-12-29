@@ -59,22 +59,22 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const cached = get().cacheByRange[cacheKey];
 
     if (cached) {
-      if (get().kpis !== cached.data.kpis) {
-        set({
-          kpis: cached.data.kpis,
-          revenueSeries: cached.data.revenueSeries,
-          paymentBreakdown: cached.data.paymentBreakdown,
-          topProducts: cached.data.topProducts,
-          stockAlerts: cached.data.stockAlerts,
-          recentOrders: cached.data.recentOrders,
-          isLoading: false,
-        });
-      }
+      const isFresh = !forceRefresh && Date.now() - cached.fetchedAt < 45_000;
+      set({
+        kpis: cached.data.kpis,
+        revenueSeries: cached.data.revenueSeries,
+        paymentBreakdown: cached.data.paymentBreakdown,
+        topProducts: cached.data.topProducts,
+        stockAlerts: cached.data.stockAlerts,
+        recentOrders: cached.data.recentOrders,
+        isLoading: !isFresh,
+      });
 
-      if (!forceRefresh && Date.now() - cached.fetchedAt < 45_000) {
+      if (isFresh) {
         return;
       }
-    } else if (get().kpis === null) {
+    } else {
+      // Uncached range: signal loading immediately so slow networks clearly show updating state
       set({ isLoading: true });
     }
 
@@ -99,7 +99,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       }));
     } catch (err) {
       console.error("[useDashboardStore] loadDashboardStats failed:", err);
-      set({ isLoading: false });
+      if (getCacheKey(get().timeRange, get().customDate) === cacheKey) {
+        set({ isLoading: false });
+      }
     }
   },
 
